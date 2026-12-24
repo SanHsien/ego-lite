@@ -4,6 +4,6 @@
 
 ## 待辦
 
-- 確認首次 Windows CI 結果，處理此 fork 引入的問題。
+- 完成 Windows 外掛驗收。[最新 CI](https://github.com/SanHsien/ego-lite/actions/runs/51623867153) 的瀏覽器工具檢查已通過；外掛封裝仍回報技能連結問題，另有 Windows 路徑與換行斷言失敗。封裝調整尚未通過驗收。
 - 逐筆裁決起始快照之前的上游 PR 與議題。追蹤水位目前從 0 開始。
 - 在具備 ego(lite) Windows 安裝環境時，另行驗證瀏覽器與工具的實際連線。
