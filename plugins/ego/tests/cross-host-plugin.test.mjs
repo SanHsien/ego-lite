@@ -288,7 +288,10 @@ test("OpenCode adapter registers only the packaged Skill", async () => {
     1,
     "repeated hooks add the path once",
   );
-  assert.match(config.skills.paths[0], /plugins\/ego\/skills$/);
+  assert.match(
+    config.skills.paths[0].replaceAll("\\", "/"),
+    /plugins\/ego\/skills$/,
+  );
 
   const user = { skills: { paths: ["/user/skills"], urls: [] } };
   await hooks.config(user);

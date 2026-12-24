@@ -95,6 +95,7 @@ function addPlugin(root, name, version, skillName, npmPackages, npmVersion) {
   symlinkSync(
     relative(join(pluginRoot, "skills"), join(root, "skills", skillName)),
     join(pluginRoot, "skills", skillName),
+    "dir",
   );
   write(
     join(pluginRoot, "README.md"),
@@ -154,6 +155,8 @@ function createFixture() {
   addPlugin(root, "ego", "1.3.1", "ego-browser", npmNames, "1.0.0");
   addPlugin(root, "sample", "2.4.0", "sample-skill");
   git(root, "init", "-q");
+  git(root, "config", "core.autocrlf", "false");
+  git(root, "config", "core.symlinks", "true");
   git(root, "add", "-A");
   // Only tracked files ship, so these two must stay out of every artifact.
   for (const path of ["draft.md", "references/.DS_Store"])
@@ -182,10 +185,12 @@ function unpack(archive, destination) {
   const npm = archive.endsWith(".tgz");
   assertSuccess(
     spawnSync(
-      npm ? "tar" : "unzip",
+      npm || process.platform === "win32" ? "tar" : "unzip",
       npm
         ? ["-xzf", archive, "-C", destination]
-        : ["-q", archive, "-d", destination],
+        : process.platform === "win32"
+          ? ["-xf", archive, "-C", destination]
+          : ["-q", archive, "-d", destination],
       { encoding: "utf8" },
     ),
   );
@@ -577,8 +582,17 @@ test("the documented npm command builds all ten artifacts with working isolated 
   try {
     assertSuccess(
       spawnSync(
-        "npm",
-        ["--prefix", "plugins/ego", "run", "package", "--", "--output", output],
+        process.execPath,
+        [
+          process.env.npm_execpath,
+          "--prefix",
+          "plugins/ego",
+          "run",
+          "package",
+          "--",
+          "--output",
+          output,
+        ],
         { cwd: repositoryRoot, encoding: "utf8", env },
       ),
     );

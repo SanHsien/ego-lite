@@ -429,20 +429,35 @@ async function packagePlugin(repositoryRoot, name, outputRoot) {
       }
       await validateLinks(stagingRoot, `Staged ${target.title} plugin`);
       if (target.npm) {
+        const packArgs = [
+          "pack",
+          "--json",
+          "--ignore-scripts",
+          "--pack-destination",
+          temporaryRoot,
+        ];
+        const windowsNpm =
+          process.env.npm_execpath ??
+          join(
+            dirname(process.execPath),
+            "node_modules",
+            "npm",
+            "bin",
+            "npm-cli.js",
+          );
         const [packed] = JSON.parse(
           run(
-            "npm",
-            [
-              "pack",
-              "--json",
-              "--ignore-scripts",
-              "--pack-destination",
-              temporaryRoot,
-            ],
+            process.platform === "win32" ? process.execPath : "npm",
+            process.platform === "win32" ? [windowsNpm, ...packArgs] : packArgs,
             { cwd: payloadRoot },
           ),
         );
         await rename(join(temporaryRoot, packed.filename), archive);
+      } else if (process.platform === "win32") {
+        run("tar", ["-c", "--format=zip", "-f", archive, "."], {
+          cwd: stagingRoot,
+        });
+        run("tar", ["-t", "-f", archive]);
       } else {
         run("zip", ["-q", "-r", "-X", archive, "."], { cwd: stagingRoot });
         run("unzip", ["-tqq", archive]);

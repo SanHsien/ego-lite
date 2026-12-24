@@ -31,7 +31,11 @@ const env = Object.fromEntries(
 test("--staged copies only what the commit stages and stages the copy", () => {
   const root = mkdtempSync(join(tmpdir(), "ego-skill-sync-"));
   const git = (...args) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8", env });
+    execFileSync("git", ["-c", "core.autocrlf=false", ...args], {
+      cwd: root,
+      encoding: "utf8",
+      env,
+    });
   try {
     mkdirSync(join(root, "plugins", "scripts"), { recursive: true });
     copyFileSync(script, join(root, "plugins", "scripts", "sync-skills.mjs"));
