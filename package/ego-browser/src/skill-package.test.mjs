@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdir, readFile, readlink } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -255,9 +255,13 @@ test("the shared install guide routes to a file per operating system", async () 
 
 test("project Agent and Codex entries share the canonical Skill", async () => {
   for (const directory of [".agents", ".codex"]) {
-    assert.equal(
-      await readlink(join(repoRoot, directory, "skills/ego-browser")),
-      "../../skills/ego-browser",
-    );
+    const entry = join(repoRoot, directory, "skills/ego-browser");
+    const stat = await lstat(entry);
+    // Git may check out a symbolic link as a text file on Windows.
+    if (!stat.isSymbolicLink()) assert.equal(process.platform, "win32");
+    const target = stat.isSymbolicLink()
+      ? await readlink(entry)
+      : (await readFile(entry, "utf8")).trim();
+    assert.equal(target.replaceAll("\\", "/"), "../../skills/ego-browser");
   }
 });

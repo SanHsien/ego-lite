@@ -11,7 +11,8 @@
 
 ## 維護文件
 
-- [繁體中文入口](README.zh-TW.md)
+- [繁體中文入口](README.md)
+- [English](README.en.md)
 - [上游同步](docs/fork/UPSTREAM.md)
 - [架構決策](docs/fork/DECISIONS.md)
 - [路線圖](ROADMAP.md)
@@ -22,3 +23,7 @@
 `origin` 指向 `SanHsien/ego-lite`，`upstream` 指向 `citrolabs/ego-lite`。推送、PR 與發版只指向個人 fork。回貢上游須由維護者另行明確同意。
 
 在 Windows PowerShell 執行 `pwsh -NoProfile -File tools/dev_check.ps1` 檢查 fork 文件及本機倉庫設定。上游程式需要 Node.js 22 以上；其既有套件檢查由 Windows CI 執行。
+
+## 版本保留
+
+fork 只保留版本號最高的 tag 與最新 release。若尚未建立 release，不另行建立。更新版本後先核對目標，再清理 fork 的舊版本；上游版本不受影響。

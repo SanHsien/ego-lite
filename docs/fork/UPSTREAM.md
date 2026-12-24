@@ -21,3 +21,5 @@ python tools/check_upstream_updates.py --strict
 ## 合併
 
 先比較上游差異，保留 Windows CI、fork 文件與維護工具。上游跨平台檔案依原有內容同步。合併後執行 `pwsh -NoProfile -File tools/dev_check.ps1`，再查看 Windows CI。
+
+取得上游分支時使用 `git fetch --no-tags upstream`，避免把舊 tag 帶回本機。fork 的 tag 與 release 保留方式見 [FORK.md](../../FORK.md)。

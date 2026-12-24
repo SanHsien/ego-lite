@@ -23,7 +23,10 @@ test("the real-browser fixture uses a non-recursive cross-site iframe", async ()
       "the iframe must be cross-site so Chromium exposes an OOPIF target",
     );
 
-    const frameHtml = await fetch(iframeSrc).then((response) =>
+    // Windows need not resolve Chromium's wildcard .localhost hostnames.
+    const frameRequest = new URL(iframeSrc);
+    frameRequest.hostname = new URL(fixture.baseUrl).hostname;
+    const frameHtml = await fetch(frameRequest).then((response) =>
       response.text(),
     );
     assert.match(frameHtml, /id="iframe-marker"/);

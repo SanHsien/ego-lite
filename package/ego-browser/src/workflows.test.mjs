@@ -22,7 +22,7 @@ function releaseGuards(github) {
     assert.ok(expression, "release guard must be present");
     // These workflow guards use the shared JS/GitHub expression subset.
     return new Function("github", "startsWith", `return (${expression});`)(
-      github,
+      { repository: "citrolabs/ego-lite", ...github },
       (value, prefix) => value.toLowerCase().startsWith(prefix.toLowerCase()),
     );
   });

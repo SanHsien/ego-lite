@@ -15,7 +15,7 @@ try {
         'AGENTS.md',
         'FORK.md',
         'NOTICE.md',
-        'README.zh-TW.md',
+        'README.en.md',
         'ROADMAP.md',
         'docs/fork/UPSTREAM.md',
         'docs/fork/DECISIONS.md',
