@@ -5905,6 +5905,7 @@ test("Page keyboard paste restores the clipboard after the native shortcut", asy
       (call) => call[0] === "clipboard" && call[1] === "restore",
     );
     assert(writeIndex >= 0 && writeIndex < pasteIndex);
+    assert.equal(fixture.calls[pasteIndex][2].key, "v");
     assert(pasteIndex < restoreIndex);
     assert.deepEqual(fixture.calls[writeIndex], [
       "clipboard",
@@ -5986,6 +5987,22 @@ test("Page keyboard paste still restores the clipboard when input fails", async 
       /keyboard transport failed/,
     );
     assert.equal(restored, true);
+  });
+});
+
+test("Windows CRLF sends one Enter per line break", async () => {
+  await withFixture(async (fixture) => {
+    const task = taskForRound(fixture, "round-a", { platform: "win32" });
+    const page = await openTestPage(task, "https://example.test/editor");
+    await page.keyboard.type("a\r\nb");
+    const enters = fixture.calls.filter(
+      ([kind, method, params]) =>
+        kind === "cdp" &&
+        method === "Input.dispatchKeyEvent" &&
+        params.key === "Enter" &&
+        params.type !== "keyUp",
+    );
+    assert.equal(enters.length, 1);
   });
 });
 
