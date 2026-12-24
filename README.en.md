@@ -4,6 +4,8 @@
 
 This repository maintains the ego-browser tools and agent skills for Windows 11. The browser itself is provided separately by the vendor and its source is not included.
 
+Select Download on the [ego(lite) website](https://lite.ego.app/) to install the Windows browser. You can skip the build steps if you only need the browser.
+
 ## Repository contents
 
 - `package/ego-browser/`: tool source and build scripts.

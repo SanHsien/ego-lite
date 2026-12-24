@@ -4,6 +4,8 @@
 
 本倉庫維護 Windows 11 使用的 ego-browser 工具與代理技能。瀏覽器本體由廠商另行提供，本倉庫不含其原始碼。
 
+請到 [ego(lite) 官網](https://lite.ego.app/) 選擇 Download，下載並安裝 Windows 版。只用瀏覽器可略過下方建置步驟。
+
 ## 倉庫內容
 
 - `package/ego-browser/`：工具原始碼與建置程式。
