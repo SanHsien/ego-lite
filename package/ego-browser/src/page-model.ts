@@ -28,7 +28,11 @@ import {
   type FileChooserInterception,
   type FileChooserOpenedEvent,
 } from "./browser-runtime.js";
-import { assertNoSessionIdInParams, runtimeValue } from "./cdp-eval.js";
+import {
+  assertNoSessionIdInParams,
+  assertScopedCommand,
+  runtimeValue,
+} from "./cdp-eval.js";
 import { withTemporaryClipboardText } from "./clipboard.js";
 import {
   captureScreenshotForSession,
@@ -2095,9 +2099,15 @@ class FileChooser {
     this.#handled = true;
     try {
       await this.#services.gate.withPage(this.#page, async ({ sessionId }) => {
+        // A backend node id only resolves in the session that reported it.
+        const ownerTargetId = this.#event.targetId;
+        const inputSessionId =
+          ownerTargetId && ownerTargetId !== this.#page.targetId
+            ? await this.#services.ensureSession(ownerTargetId)
+            : sessionId;
         await setFilesOnBackendNode(
           this.#services,
-          sessionId,
+          inputSessionId,
           files,
           this.#event.backendNodeId,
         );
@@ -4901,6 +4911,7 @@ function assertCdpCall(
   if (!params || typeof params !== "object" || Array.isArray(params)) {
     throw new TypeError("cdp params must be an object");
   }
+  assertScopedCommand(method);
   assertNoSessionIdInParams(
     apiName,
     method,

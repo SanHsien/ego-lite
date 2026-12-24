@@ -70,6 +70,8 @@ test("a page download lands in the shared directory under its guid and can be sa
   });
 
   await interception.ready("session-1");
+  beginDownload(services, "target-1", "../outside", "ignored.txt");
+  beginDownload(services, "target-1", "CON", "ignored.txt");
   const armed = services.calls.find(
     (call) => call.method === "Page.setDownloadBehavior",
   );

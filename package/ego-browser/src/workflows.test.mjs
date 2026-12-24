@@ -75,8 +75,14 @@ function runSourceGuard(branch) {
   )) {
     env[match[1]] = branch;
   }
+  const gitBash = join(
+    process.env.ProgramFiles ?? "C:/Program Files",
+    "Git",
+    "bin",
+    "bash.exe",
+  );
   return spawnSync(
-    "bash",
+    process.platform === "win32" && existsSync(gitBash) ? gitBash : "bash",
     ["-e", "-c", script.replaceAll("${{ github.head_ref }}", branch)],
     { env, encoding: "utf8", timeout: 5000 },
   );

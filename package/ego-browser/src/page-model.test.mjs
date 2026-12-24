@@ -919,6 +919,7 @@ function createFixture(rootDir) {
         backendNodeId: options.backendNodeId ?? 71,
         frameId: options.frameId ?? "frame-1",
         mode: options.mode ?? "selectSingle",
+        ...(options.targetId ? { targetId: options.targetId } : {}),
       };
     },
     systemFileChooserOpened: () => systemFileChooserOpened,
@@ -5990,6 +5991,26 @@ test("Page keyboard paste still restores the clipboard when input fails", async 
   });
 });
 
+test("public CDP rejects profile operations before dispatch", async () => {
+  await withFixture(async (fixture) => {
+    const task = taskForRound(fixture, "round-a");
+    const page = await openTestPage(task, "https://example.test/editor");
+    for (const method of [
+      "Storage.getCookies",
+      "Network.clearBrowserCache",
+      "Network.clearBrowserCookies",
+    ]) {
+      await assert.rejects(page.cdp(method), /profile cookies/);
+      await assert.rejects(task.cdp(method), /profile cookies/);
+      assert.ok(
+        !fixture.calls.some(
+          ([kind, name]) => kind === "cdp" && name === method,
+        ),
+      );
+    }
+  });
+});
+
 test("Windows CRLF sends one Enter per line break", async () => {
   await withFixture(async (fixture) => {
     const task = taskForRound(fixture, "round-a", { platform: "win32" });
@@ -6565,6 +6586,32 @@ test("FileChooser.setFiles uses the current Page session after reconnect", async
         params.backendNodeId === 92,
     );
     assert.equal(uploadCall[3], "fresh-upload-session");
+  });
+});
+
+test("FileChooser.setFiles targets the OOPIF session that opened the chooser", async () => {
+  await withFixture(async (fixture) => {
+    const task = taskForRound(fixture, "round-a");
+    const page = await openTestPage(task, "https://example.test/oopif-upload");
+    fixture.addExternalTab("frame-upload", "https://frame.test/upload");
+    fixture.setSession("frame-upload", "frame-upload-session");
+    fixture.openFileChooserOnNextClick({
+      backendNodeId: 94,
+      targetId: "frame-upload",
+    });
+
+    const chooserPromise = page.waitForFileChooser();
+    await page.click("#open-upload");
+    const chooser = await chooserPromise;
+    await chooser.setFiles("/tmp/frame.txt");
+
+    const uploadCall = fixture.calls.find(
+      ([kind, method, params]) =>
+        kind === "cdp" &&
+        method === "DOM.setFileInputFiles" &&
+        params.backendNodeId === 94,
+    );
+    assert.equal(uploadCall[3], "frame-upload-session");
   });
 });
 

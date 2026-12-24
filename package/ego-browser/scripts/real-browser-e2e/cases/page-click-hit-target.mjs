@@ -52,6 +52,108 @@ export function pageClickHitTargetCase() {
       "the high-level click waits until a temporary overlay is removed"
     );
 
+    // A cover over the center leaves both ends of the target exposed.
+    await page.evaluate(() => {
+      const target = document.createElement("button");
+      target.id = "partial-target";
+      target.textContent = "Partly covered";
+      target.style.cssText =
+        "position:fixed;left:100px;top:240px;width:280px;height:80px;z-index:10";
+      const mask = document.createElement("div");
+      mask.id = "partial-mask";
+      mask.style.cssText =
+        "position:fixed;left:180px;top:230px;width:120px;height:100px;z-index:20;background:#c33";
+      window.__partialClicks = { target: [], mask: 0 };
+      target.addEventListener("click", (event) =>
+        window.__partialClicks.target.push(event.clientX - 100));
+      mask.addEventListener("click", () => window.__partialClicks.mask++);
+      document.body.append(target, mask);
+    });
+    await page.click("#partial-target");
+    let partialClicks = await page.evaluate("window.__partialClicks");
+    assertEqual(partialClicks.target.length, 1, "click reaches a target whose center is covered");
+    assertEqual(partialClicks.mask, 0, "the cover over the center receives no click");
+    assert(
+      partialClicks.target[0] < 80 || partialClicks.target[0] >= 200,
+      "the click lands on an exposed part of the target"
+    );
+    await page.click("#partial-target", { position: { x: 20, y: 40 } });
+    partialClicks = await page.evaluate("window.__partialClicks");
+    assertEqual(
+      JSON.stringify([partialClicks.target.length, Math.round(partialClicks.target[1]), partialClicks.mask]),
+      JSON.stringify([2, 20, 0]),
+      "click with a position on an exposed part lands at that position"
+    );
+    await page.hover("#partial-target", { position: { x: 260, y: 40 } });
+    await assertRejects(
+      () => page.click("#partial-target", { position: { x: 140, y: 40 }, timeout: 500 }),
+      "intercepts pointer events",
+      "click with a position under the cover is rejected"
+    );
+    await page.evaluate(() => {
+      document.querySelector("#partial-mask").style.cssText =
+        "position:fixed;left:90px;top:230px;width:300px;height:100px;z-index:20;background:#c33";
+    });
+    await assertRejects(
+      () => page.click("#partial-target", { timeout: 500 }),
+      "intercepts pointer events",
+      "click is rejected once the cover hides the whole target"
+    );
+    await page.evaluate(() => {
+      document.querySelector("#partial-mask").remove();
+      const backdrop = document.createElement("div");
+      backdrop.id = "modal-backdrop";
+      backdrop.style.cssText =
+        "position:fixed;inset:0;z-index:30;background:rgba(0,0,0,0.4)";
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-label", "Blocking");
+      dialog.style.cssText =
+        "position:fixed;left:180px;top:230px;width:120px;height:100px;background:#fff";
+      backdrop.append(dialog);
+      document.body.append(backdrop);
+    });
+    await assertRejects(
+      () => page.click("#partial-target", { timeout: 500 }),
+      "intercepts pointer events",
+      "click is rejected under a modal backdrop"
+    );
+    assertEqual(
+      JSON.stringify(await page.evaluate("[window.__partialClicks.target.length, window.__partialClicks.mask]")),
+      JSON.stringify([2, 0]),
+      "rejected clicks reach neither the target nor its cover"
+    );
+    await page.evaluate(() => {
+      document.querySelector("#modal-backdrop").remove();
+      document.querySelector("#partial-target").remove();
+      const card = document.createElement("div");
+      card.id = "card-target";
+      card.setAttribute("role", "button");
+      card.style.cssText =
+        "position:fixed;left:100px;top:240px;width:280px;height:80px;z-index:10;background:#dde";
+      const inner = document.createElement("button");
+      inner.id = "card-inner";
+      inner.textContent = "Inner";
+      inner.style.cssText =
+        "position:absolute;left:100px;top:20px;width:80px;height:40px";
+      window.__cardClicks = { card: 0, inner: 0 };
+      inner.addEventListener("click", (event) => {
+        event.stopPropagation();
+        window.__cardClicks.inner++;
+      });
+      card.addEventListener("click", () => window.__cardClicks.card++);
+      card.append(inner);
+      document.body.append(card);
+    });
+    await page.click("#card-target");
+    assertEqual(
+      JSON.stringify(await page.evaluate("window.__cardClicks")),
+      JSON.stringify({ card: 1, inner: 0 }),
+      "a card whose center holds another control is still clicked on its own content"
+    );
+    await page.evaluate(() => document.querySelector("#card-target").remove());
+
     await page.evaluate(() => {
       document.querySelector("#covered-target").remove();
       const target = document.createElement("button");
@@ -180,6 +282,53 @@ export function pageClickHitTargetCase() {
       () => page.click("#zero-sized-target", { timeout: 400 }),
       "viewport",
       "visibility failure includes rect and viewport diagnostics"
+    );
+
+    for (const overlayInParent of [true, false]) {
+      await page.evaluate((overlayInParent) => {
+        document.querySelector("#framed-hit-target")?.remove();
+        document.querySelector("#parent-overlay")?.remove();
+        window.__framedHitClicks = 0;
+        const overlay =
+          "<div id='" + (overlayInParent ? "parent-overlay" : "frame-overlay") +
+          "' style='position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:9999'></div>";
+        const frame = document.createElement("iframe");
+        frame.id = "framed-hit-target";
+        frame.style.cssText =
+          "position:fixed;left:400px;top:100px;width:300px;height:160px;border:0";
+        frame.srcdoc =
+          "<button id='framed-covered-target' style='margin:40px' " +
+          "onclick='parent.__framedHitClicks++'>Framed target</button>" +
+          (overlayInParent ? "" : overlay);
+        document.body.append(frame);
+        if (overlayInParent) document.body.insertAdjacentHTML("beforeend", overlay);
+      }, overlayInParent);
+      await page.waitForFunction(() =>
+        !!document.querySelector("#framed-hit-target")
+          .contentDocument?.querySelector("#framed-covered-target")
+      );
+      await assertRejects(
+        () => page.click("#framed-covered-target", { timeout: 500 }),
+        overlayInParent ? "parent-overlay" : "frame-overlay",
+        overlayInParent
+          ? "an iframe click rejects when a parent-document overlay covers the iframe"
+          : "an iframe click rejects when an overlay in the same iframe covers the target"
+      );
+      assertEqual(
+        await page.evaluate("window.__framedHitClicks"),
+        0,
+        "an intercepted iframe click does not reach the target"
+      );
+    }
+    await page.evaluate(() => {
+      document.querySelector("#framed-hit-target").contentDocument
+        .querySelector("#frame-overlay").remove();
+    });
+    await page.click("#framed-covered-target");
+    assertEqual(
+      await page.evaluate("window.__framedHitClicks"),
+      1,
+      "an uncovered iframe target still receives the click"
     );
 
     await page.close();

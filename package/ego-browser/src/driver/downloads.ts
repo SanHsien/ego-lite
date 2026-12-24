@@ -189,6 +189,8 @@ export function preparePageDownload(
     if (message?.method === "Page.downloadWillBegin" && !guid) {
       if (
         typeof params?.guid !== "string" ||
+        !/^[a-zA-Z0-9_-]+$/.test(params.guid) ||
+        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(params.guid) ||
         typeof params?.url !== "string" ||
         typeof params?.suggestedFilename !== "string"
       ) {

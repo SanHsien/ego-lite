@@ -5,6 +5,26 @@ import { state } from "./state.js";
 
 let hasWarnedAboutFunctionJs = false;
 
+const profileCommands = new Set([
+  "Network.clearBrowserCache",
+  "Network.clearBrowserCookies",
+  "Network.getAllCookies",
+  "Network.getCookies",
+  "Network.setCookie",
+  "Network.setCookies",
+  "Network.deleteCookies",
+  "Storage.getCookies",
+  "Storage.setCookies",
+  "Storage.clearCookies",
+]);
+
+export function assertScopedCommand(method: string) {
+  if (typeof method !== "string" || profileCommands.has(method))
+    throw new TypeError(
+      "A public CDP call cannot access profile cookies or clear the browser cache",
+    );
+}
+
 /**
  * Send a raw Chrome DevTools Protocol command.
  * @param {string} method CDP method name, for example Runtime.evaluate.
@@ -13,6 +33,7 @@ let hasWarnedAboutFunctionJs = false;
  * @returns {Promise<object>} CDP result object.
  */
 export async function cdp(method, params: any = {}, sessionId = undefined) {
+  assertScopedCommand(method);
   assertNoSessionIdInParams(
     "cdp",
     method,
