@@ -22,7 +22,11 @@ try {
         'tools/upstream_baseline.json',
         'tools/check_upstream_updates.py',
         '.github/workflows/windows-ci.yml',
-        '.github/workflows/upstream-check.yml'
+        '.github/workflows/upstream-check.yml',
+        '.github/workflows/codeql.yml',
+        '.github/workflows/dependency-freshness.yml',
+        '.github/dependabot.yml',
+        'tools/check_dependency_freshness.py'
     )
     foreach ($file in $requiredFiles) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -53,7 +57,7 @@ try {
         }
     }
 
-    foreach ($workflow in @('.github/workflows/windows-ci.yml', '.github/workflows/upstream-check.yml')) {
+    foreach ($workflow in @('.github/workflows/windows-ci.yml', '.github/workflows/upstream-check.yml', '.github/workflows/codeql.yml', '.github/workflows/dependency-freshness.yml')) {
         $content = Get-Content -LiteralPath $workflow -Raw -Encoding utf8
         if ($content -notmatch '(?m)^\s*runs-on:\s*windows-latest\s*$') {
             throw "Windows runner missing from $workflow"

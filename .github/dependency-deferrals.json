@@ -1,0 +1,17 @@
+{
+  "_comment": "Reviewed, not now. Each entry expires when the registry moves past deferredLatest.",
+  "deferrals": {
+    "@types/node": {
+      "deferredLatest": "26.6.12",
+      "reason": "type definitions follow the supported Node 22 runtime, not the newest Node release"
+    },
+    "rollup": {
+      "deferredLatest": "5.2.1",
+      "reason": "major upgrade of the bundler that builds the published bundle; upstream still builds with rollup 4"
+    },
+    "typescript": {
+      "deferredLatest": "7.1.2",
+      "reason": "major upgrade of the compiler; upstream still builds with TypeScript 5"
+    }
+  }
+}

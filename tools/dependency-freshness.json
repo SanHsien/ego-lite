@@ -1,0 +1,7 @@
+{
+  "npm": [
+    "package/ego-browser/package.json",
+    "plugins/ego/package.json"
+  ],
+  "github_actions": false
+}

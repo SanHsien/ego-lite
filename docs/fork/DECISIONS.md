@@ -58,3 +58,10 @@
 - upstream 共 45 個，提交尚未合入 main，上游有分支指向相同提交。保留現有 Windows 維護範圍，日後按需求個別審查。
 
 已在本機備份完整歷史並驗證，整批刪除個人 fork 上這 106 個分支，只留 main。未修改上游。需要復原時，依清單中的提交編號從本機備份或上游重建分支。
+
+## ADR-005　2026-12-25 標準維護設定
+
+補上艦隊共用的維護設定：Dependabot（GitHub Actions 與 `package/ego-browser` 的 npm）、CodeQL、每月依賴新鮮度檢查，以及只對本 fork 開 PR 的規則檔。全部在 Windows 上執行。
+
+- 依賴新鮮度只看 npm。上游自有的 workflow 仍使用浮動版本，維持與上游一致；Actions 更新交給 Dependabot。fork 自有的兩個 workflow 已固定到提交編號。
+- `@types/node`、`rollup`、`typescript` 的大版本更新暫緩，理由與到期版本記在 `.github/dependency-deferrals.json`。
