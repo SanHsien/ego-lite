@@ -30,6 +30,12 @@ export function pageOopifActionCase() {
     await page.click('loc=role:button[name="Run iframe action"]', { timeout: scrollingActionTimeout });
     await page.fill('loc=css:#iframe-field', "filled through Page", { timeout: scrollingActionTimeout });
 
+    for (const state of ["hidden", "detached"]) {
+      await assertRejects(
+        () => page.waitForSelector("loc=css:#iframe-field", { state, timeout: 700 }),
+        "timed out", "the live iframe field cannot satisfy " + state
+      );
+    }
     const outerScrollState = await page.evaluate(() => ({
       scrollY,
       wheelEvents: window.__rootWheelEvents,
