@@ -117,10 +117,7 @@ try {
     platform: "windows",
     name: guideSource,
   });
-  await writeFile(
-    join(bundledGuideDir, "SKILL.md"),
-    windowsGuide,
-  );
+  await writeFile(join(bundledGuideDir, "SKILL.md"), windowsGuide);
   await writeFile(join(bundledGuideDir, "SKILL.windows.md"), windowsGuide);
   for (const entry of entrySkillEntries) {
     await cp(
