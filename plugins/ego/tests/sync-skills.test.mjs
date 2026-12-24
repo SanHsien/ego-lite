@@ -31,7 +31,7 @@ const env = Object.fromEntries(
 test("--staged copies only what the commit stages and stages the copy", () => {
   const root = mkdtempSync(join(tmpdir(), "ego-skill-sync-"));
   const git = (...args) =>
-    execFileSync("git", ["-c", "core.autocrlf=false", ...args], {
+    execFileSync("git", args, {
       cwd: root,
       encoding: "utf8",
       env,
@@ -44,6 +44,7 @@ test("--staged copies only what the commit stages and stages the copy", () => {
       write(root, `${base}/old.md`, "old\n");
     }
     git("init", "-q");
+    git("config", "core.autocrlf", "false");
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
 

@@ -321,7 +321,10 @@ test("OpenCode adapter registers only the packaged Skill", async () => {
     "content",
   ]);
   assert.equal(skill.name, "ego-browser");
-  assert.match(skill.path, /plugins\/ego\/skills\/ego-browser\/SKILL\.md$/);
+  assert.match(
+    skill.path.replaceAll("\\", "/"),
+    /plugins\/ego\/skills\/ego-browser\/SKILL\.md$/,
+  );
   // OpenCode 2 stores the Skill body without its front matter.
   assert.equal(
     skill.content,

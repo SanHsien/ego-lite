@@ -93,9 +93,11 @@ function addPlugin(root, name, version, skillName, npmPackages, npmVersion) {
   }
   mkdirSync(join(pluginRoot, "skills"), { recursive: true });
   symlinkSync(
-    relative(join(pluginRoot, "skills"), join(root, "skills", skillName)),
+    process.platform === "win32"
+      ? join(root, "skills", skillName)
+      : relative(join(pluginRoot, "skills"), join(root, "skills", skillName)),
     join(pluginRoot, "skills", skillName),
-    "dir",
+    process.platform === "win32" ? "junction" : "dir",
   );
   write(
     join(pluginRoot, "README.md"),
@@ -206,7 +208,9 @@ function files(root, prefix = "") {
         false,
         `${path} must be materialized`,
       );
-      return info.isDirectory() ? files(root, path) : [path];
+      return info.isDirectory()
+        ? files(root, path)
+        : [path.replaceAll("\\", "/")];
     })
     .sort();
 }
@@ -227,7 +231,9 @@ function assertArtifacts(root, output, name, version, skillName) {
   const skillFiles = git(root, "ls-files", "-z", "--", `skills/${skillName}`)
     .split("\0")
     .filter(Boolean)
-    .map((path) => relative(join("skills", skillName), path));
+    .map((path) =>
+      relative(join("skills", skillName), path).replaceAll("\\", "/"),
+    );
   const sourcePackage = JSON.parse(
     readFileSync(join(root, "plugins", name, "package.json"), "utf8"),
   );

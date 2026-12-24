@@ -486,7 +486,10 @@ async function main() {
     return;
   }
 
-  const repositoryRoot = await findRepositoryRoot(process.cwd());
+  // Windows TEMP can use a short path even when the Skill is a regular directory.
+  const repositoryRoot = await realpath(
+    await findRepositoryRoot(process.cwd()),
+  );
   const outputRoot = await canonicalPath(
     resolve(options.output ?? join(repositoryRoot, "dist", "plugins")),
   );
