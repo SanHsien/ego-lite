@@ -23,3 +23,7 @@ python tools/check_upstream_updates.py --strict
 先比較上游差異，保留 Windows CI、fork 文件與維護工具。上游跨平台檔案依原有內容同步。合併後執行 `pwsh -NoProfile -File tools/dev_check.ps1`，再查看 Windows CI。
 
 取得上游分支時使用 `git fetch --no-tags upstream`，避免把舊 tag 帶回本機。fork 的 tag 與 release 保留方式見 [FORK.md](../../FORK.md)。
+
+## 例行追蹤
+
+依 [決策紀錄](DECISIONS.md) 從 PR > 1037、Issue > 1048 查新增項目，也比對舊項目更新與重新公開的編號。缺號不單獨輪詢。只處理 Windows 與共用 SDK，非 Windows 部分標記不處理。新證據足以重現時再開路線圖項目。
