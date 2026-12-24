@@ -216,7 +216,7 @@ export async function waitForSelectorInPage(
         throw error;
       }
       if (error instanceof ElementResolutionError) {
-        if (state === "detached" || state === "hidden") return true;
+        // A transient context failure does not prove absence.
         refreshFrames = true;
       } else {
         // A frame or its session vanished: rediscover before the next attempt.

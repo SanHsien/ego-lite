@@ -148,7 +148,7 @@ export class PageKeyboardController {
     assertClipboardContent(content);
     return this.#runObserved((sessionId) =>
       this.#services.withTemporaryClipboardText(content, () =>
-        this.pressInSession(sessionId, "ControlOrMeta+V"),
+        this.pressInSession(sessionId, "ControlOrMeta+v"),
       ),
     );
   }
@@ -164,7 +164,7 @@ export class PageKeyboardController {
   ): Promise<unknown> {
     assertText(text, "page.keyboard.type");
     return this.#run(async (sessionId) => {
-      for (const character of text) {
+      for (const character of text.replaceAll("\r\n", "\n")) {
         if (keyboardLayout.has(character)) {
           await this.#down(sessionId, character);
           if (options.delay) await this.#services.sleep(options.delay);
@@ -184,6 +184,7 @@ export class PageKeyboardController {
       this.#pressedModifiers.has("Shift"),
     );
     const autoRepeat = this.#pressedCodes.has(definition.code);
+    const held = this.#pressedModifiers.has(definition.key);
     this.#pressedCodes.add(definition.code);
     if (isModifier(definition.key)) {
       this.#pressedModifiers.add(definition.key);
@@ -207,6 +208,10 @@ export class PageKeyboardController {
       autoRepeat,
       location: definition.location,
       isKeypad: definition.location === KEYPAD_LOCATION,
+    }).catch((error) => {
+      if (!autoRepeat) this.#pressedCodes.delete(definition.code);
+      if (!held) this.#pressedModifiers.delete(definition.key);
+      throw error;
     });
   }
 

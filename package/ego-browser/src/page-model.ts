@@ -13,6 +13,7 @@ import {
   isCdpRequestTimeoutError,
   isPageUnresponsiveError,
   PageUnresponsiveError,
+  describeCdpReplyError,
   isBrowserRuntime,
   isExecutionContextLostError,
   isPageDialogOpenedError,
@@ -595,6 +596,8 @@ type PageModelServices = {
   pageBudget: number;
   /** Consecutive navigation timeouts keyed by `${spaceId}\0${host}` across rounds. */
   hostNavigationTimeouts?: Map<string, number>;
+  /** File chooser and download waits keyed by `${spaceId}\0${label}`. */
+  pageWaiters: Map<string, PageWaiters>;
 };
 
 export type TabInventoryItem = {
@@ -1055,6 +1058,7 @@ const baseDefaultServices: Omit<PageModelServices, "ledger" | "pageBudget"> = {
     return state.platform;
   },
   hostNavigationTimeouts: new Map<string, number>(),
+  pageWaiters: new Map<string, PageWaiters>(),
 };
 
 /**
@@ -1134,6 +1138,8 @@ class TaskSpace {
   /** Labels requested through the legacy adopt(page, { as }) in this process. */
   readonly #legacyLabels = new Map<string, string>();
   #stopBrowserEvents?: () => void;
+  /** Popup adoptions started by Target.targetCreated, in event order. */
+  #popupDiscovery: Promise<void> = Promise.resolve();
   #backgroundDiscoveryInitialized = false;
   #finished = false;
 
@@ -1639,7 +1645,11 @@ class TaskSpace {
       );
     }
     return this.#sharedSpace(() =>
-      this.#services.cdp(method, params, undefined, options.timeout),
+      this.#services
+        .cdp(method, params, undefined, options.timeout)
+        .catch((error) => {
+          throw describeCdpReplyError(error);
+        }),
     );
   }
 
@@ -1904,24 +1914,34 @@ class TaskSpace {
       return;
     }
 
-    void this.#services.gate
-      .withSpace(
-        this.id,
-        async () => {
-          const before = await this.#services.ledger.read(this.id);
-          const tabs = await this.#services.listTabs();
-          const tab = tabs.find(
-            (candidate) => candidate.targetId === info.targetId,
-          );
-          if (!tab) return;
-          await this.#adoptDiscoveredChildPage(before, {
-            ...tab,
-            openerId: info.openerId,
-            url: tab.url || info.url,
-          });
-        },
-        SHARED,
-      )
+    // Target.targetCreated is broadcast for every space. Entering the space
+    // gate selects this space, and a change of the selected space drops every
+    // CDP session, so a popup in another space must be ruled out before the
+    // gate: only a popup whose opener is one of this space's Pages goes on.
+    // The chain keeps events in order, so a popup opened by a popup that is
+    // still being adopted finds its opener in the ledger.
+    this.#popupDiscovery = this.#popupDiscovery
+      .then(async () => {
+        const known = await this.#services.ledger.read(this.id);
+        if (!labelForTarget(known, info.openerId)) return;
+        await this.#services.gate.withSpace(
+          this.id,
+          async () => {
+            const before = await this.#services.ledger.read(this.id);
+            const tabs = await this.#services.listTabs();
+            const tab = tabs.find(
+              (candidate) => candidate.targetId === info.targetId,
+            );
+            if (!tab) return;
+            await this.#adoptDiscoveredChildPage(before, {
+              ...tab,
+              openerId: info.openerId,
+              url: tab.url || info.url,
+            });
+          },
+          SHARED,
+        );
+      })
       .catch(() => {
         // The next task.tabs() reconciliation remains the fallback.
       });
@@ -2039,6 +2059,13 @@ type PendingDownload = {
   arm: Promise<ArmedDownload>;
 };
 
+/** The file chooser and download waits of one Page. */
+type PageWaiters = {
+  fileChooser?: PendingFileChooser;
+  download?: PendingDownload;
+  activeDownload?: Promise<void>;
+};
+
 /** A file chooser intercepted before Chromium can open a native dialog. */
 class FileChooser {
   readonly #services: PageModelServices;
@@ -2139,9 +2166,6 @@ class Page {
   readonly #services: PageModelServices;
   #targetId?: string;
   #openedBy?: PageOrigin;
-  #pendingFileChooser?: PendingFileChooser;
-  #pendingDownload?: PendingDownload;
-  #activeDownload?: Promise<void>;
 
   constructor(
     task: TaskSpace,
@@ -2181,6 +2205,21 @@ class Page {
 
   get openedBy(): PageOrigin | undefined {
     return this.#openedBy;
+  }
+
+  /**
+   * The waits of this Page. They are kept per label in the services, not on
+   * this handle: task.page(label) returns a new handle on every call, and a
+   * click through one handle must see a wait started through another.
+   */
+  get #waiters(): PageWaiters {
+    const key = `${this.spaceId}\0${this.label}`;
+    let waiters = this.#services.pageWaiters.get(key);
+    if (!waiters) {
+      waiters = {};
+      this.#services.pageWaiters.set(key, waiters);
+    }
+    return waiters;
   }
 
   async goto(
@@ -2548,7 +2587,7 @@ class Page {
   }
 
   #waitForDownload(timeoutMs: number): Promise<Download> {
-    if (this.#pendingDownload || this.#activeDownload) {
+    if (this.#waiters.download || this.#waiters.activeDownload) {
       throw new Error("this Page already has an active download wait");
     }
     const pending: PendingDownload = {
@@ -2568,26 +2607,26 @@ class Page {
         });
       })(),
     };
-    this.#pendingDownload = pending;
+    this.#waiters.download = pending;
     return (async () => {
       let armed: ArmedDownload | undefined;
       try {
         armed = await pending.arm;
         const artifact = await armed.interception.event;
         const active = artifact.finished.finally(() => {
-          if (this.#activeDownload === active) {
-            this.#activeDownload = undefined;
+          if (this.#waiters.activeDownload === active) {
+            this.#waiters.activeDownload = undefined;
           }
         });
-        this.#activeDownload = active;
+        this.#waiters.activeDownload = active;
         void active.catch(() => {});
         return new Download(this, artifact);
       } catch (error) {
         if (armed) await armed.interception.dispose(asError(error));
         throw error;
       } finally {
-        if (this.#pendingDownload === pending) {
-          this.#pendingDownload = undefined;
+        if (this.#waiters.download === pending) {
+          this.#waiters.download = undefined;
         }
       }
     })();
@@ -2827,6 +2866,8 @@ class Page {
             sessionId,
             options.timeout,
           );
+        } catch (error) {
+          throw describeCdpReplyError(error);
         } finally {
           // Raw CDP can navigate or mutate the document, so existing refs are no
           // longer safe even when the command looked observational.
@@ -3134,7 +3175,7 @@ class Page {
   ): Promise<FileChooser> {
     validatePublicApiOptions("Page.waitForFileChooser", options);
     const timeoutMs = options.timeout ?? 10_000;
-    if (this.#pendingFileChooser) {
+    if (this.#waiters.fileChooser) {
       throw new Error("this Page is already waiting for a file chooser");
     }
 
@@ -3152,7 +3193,7 @@ class Page {
         });
       })(),
     };
-    this.#pendingFileChooser = pending;
+    this.#waiters.fileChooser = pending;
     return (async () => {
       let armed: ArmedFileChooser | undefined;
       try {
@@ -3163,8 +3204,8 @@ class Page {
         if (armed) await armed.interception.dispose(asError(error));
         throw error;
       } finally {
-        if (this.#pendingFileChooser === pending) {
-          this.#pendingFileChooser = undefined;
+        if (this.#waiters.fileChooser === pending) {
+          this.#waiters.fileChooser = undefined;
         }
       }
     })();
@@ -3573,7 +3614,7 @@ class Page {
       sessionTimeoutMs?: number;
     } = {},
   ): Promise<{ value: T; receipt: PageActionReceipt }> {
-    const explicitDownload = this.#pendingDownload;
+    const explicitDownload = this.#waiters.download;
     const armedDownload = explicitDownload
       ? await explicitDownload.arm
       : undefined;
@@ -3581,7 +3622,7 @@ class Page {
       throw new Error("download waiter belongs to a different Page");
     }
     const explicitFileChooser = guardFileChooser
-      ? this.#pendingFileChooser
+      ? this.#waiters.fileChooser
       : undefined;
     if (explicitFileChooser) {
       const armed = await explicitFileChooser.arm;
@@ -3601,8 +3642,9 @@ class Page {
                 cancel: true,
               })
             : undefined;
-        const popupWatch = await this.#watchPopups(inputAction, page.targetId);
+        let popupWatch;
         try {
+          popupWatch = await this.#watchPopups(inputAction, page.targetId);
           await fileChooserGuard?.ready;
           const fileInputProbe = fileChooserGuard
             ? await this.#installFileInputProbe(sessionId)
@@ -3661,7 +3703,7 @@ class Page {
             receipt: popups.length > 0 ? { popups } : {},
           };
         } finally {
-          popupWatch.dispose();
+          popupWatch?.dispose();
           await fileChooserGuard?.dispose();
         }
       },

@@ -16,6 +16,7 @@ import { NativeOperationGate } from "../dist/src/native-gate.js";
 import {
   CdpRequestTimeoutError,
   PageUnresponsiveError,
+  cdpReplyError,
 } from "../dist/src/browser-runtime.js";
 import { PageLedgerStore } from "../dist/src/page-ledger.js";
 import {
@@ -58,6 +59,7 @@ function createFixture(rootDir) {
   let timeoutNextMouseDispatch = false;
   let loseSessionOnNextMouseRelease = false;
   let loseFrameOnNextResolution = null;
+  const cdpErrorReplies = new Map();
   let dialogOnNextClick = null;
   let dialogOnNextFileSet = null;
   const pendingDialogs = new Map();
@@ -145,6 +147,7 @@ function createFixture(rootDir) {
     gate,
     pageRefs: new PageRefRegistry(),
     hostNavigationTimeouts: new Map(),
+    pageWaiters: new Map(),
     async createTab(url) {
       assert.equal(selectedSpace, 7);
       const targetId = `target-${nextTarget++}`;
@@ -164,6 +167,9 @@ function createFixture(rootDir) {
       const call = ["cdp", method, params, sessionId];
       if (timeoutMs !== undefined) call.push(timeoutMs);
       calls.push(call);
+      if (cdpErrorReplies.has(method)) {
+        throw cdpReplyError(method, cdpErrorReplies.get(method), sessionId);
+      }
       if (method === "Page.getFrameTree")
         return {
           frameTree: {
@@ -925,6 +931,9 @@ function createFixture(rootDir) {
     loseFrameOnNextResolution(failure) {
       loseFrameOnNextResolution = failure;
     },
+    replyWithCdpError(method, reply) {
+      cdpErrorReplies.set(method, reply);
+    },
     openDialogOnNextClick(dialog = {}) {
       dialogOnNextClick = {
         type: dialog.type ?? "alert",
@@ -1198,6 +1207,55 @@ test("background target discovery adopts a delayed popup and reports its opener"
         url: "https://example.test/delayed",
       },
     ]);
+  });
+});
+
+test("a popup opened in another task space does not take the space gate", async () => {
+  await withFixture(async (fixture) => {
+    const ledger = new PageLedgerStore({ rootDir: fixture.rootDir });
+    const gated = [];
+    const gate = fixture.services.gate;
+    const task = taskForRound(fixture, "round-a", {
+      ledger,
+      gate: {
+        withPage: gate.withPage.bind(gate),
+        withSpace(spaceId, operation, mode) {
+          gated.push(spaceId);
+          return gate.withSpace(spaceId, operation, mode);
+        },
+      },
+    });
+    await initializeTaskSpaceHandle(task);
+    const source = await openTestPage(task, "https://example.test/source");
+    fixture.addExternalTab("target-own", "https://example.test/own", {
+      openerId: source.targetId,
+    });
+    gated.length = 0;
+
+    // Target.targetCreated reaches every TaskSpace. Entering the gate for a
+    // popup of another space would select this space and drop that space's
+    // CDP sessions (an armed file chooser, for one).
+    fixture.emitBrowserEvent("Target.targetCreated", {
+      targetInfo: {
+        targetId: "target-other-popup",
+        type: "page",
+        url: "https://example.test/other-popup",
+        openerId: "target-other-opener",
+      },
+    });
+    // Discovery handles events in order: once this space's own popup is
+    // adopted, the other space's event has been handled as well.
+    fixture.emitBrowserEvent("Target.targetCreated", {
+      targetInfo: {
+        targetId: "target-own",
+        type: "page",
+        url: "https://example.test/own",
+        openerId: source.targetId,
+      },
+    });
+    await waitForLedgerTarget(ledger, 7, "target-own");
+
+    assert.deepEqual(gated, [7]);
   });
 });
 
@@ -6342,6 +6400,105 @@ test("Page.waitForFileChooser handles a dynamically created file input", async (
   });
 });
 
+test("separate handles of one Page share its file chooser wait", async () => {
+  await withFixture(async (fixture) => {
+    const task = taskForRound(fixture, "round-a");
+    const page = await openTestPage(
+      task,
+      "https://example.test/dynamic-upload",
+    );
+    fixture.openFileChooserOnNextClick({ backendNodeId: 94 });
+
+    const chooserPromise = task.page(page.label).waitForFileChooser();
+    assert.throws(
+      () => task.page(page.label).waitForFileChooser(),
+      /already waiting for a file chooser/,
+    );
+    // A second TaskSpace handle of the same space sees the wait too.
+    await taskForRound(fixture, "round-a")
+      .page(page.label)
+      .click("#open-upload");
+    const chooser = await chooserPromise;
+    await chooser.setFiles("/tmp/shared.txt");
+
+    const prepared = fixture.calls.filter(
+      ([kind]) => kind === "prepareFileChooser",
+    );
+    assert.equal(prepared.length, 1);
+    assert.equal(prepared[0][2].cancel, false);
+  });
+});
+
+test("separate handles of one Page share its download wait", async () => {
+  await withFixture(async (fixture) => {
+    const calls = [];
+    let resolveDownload;
+    const event = new Promise((resolve) => {
+      resolveDownload = resolve;
+    });
+    let releaseReady;
+    const readyGate = new Promise((resolve) => {
+      releaseReady = resolve;
+    });
+    const artifact = {
+      url: "https://example.test/report",
+      suggestedFilename: "report.txt",
+      finished: Promise.resolve(),
+    };
+    const task = taskForRound(fixture, "round-a", {
+      prepareDownload() {
+        return {
+          async ready() {
+            await readyGate;
+            calls.push("ready");
+          },
+          event,
+          async dispose() {},
+        };
+      },
+      async cdp(method, params, sessionId, timeoutMs) {
+        if (
+          method === "Input.dispatchMouseEvent" &&
+          params.type === "mousePressed"
+        ) {
+          calls.push("click");
+        }
+        const result = await fixture.services.cdp(
+          method,
+          params,
+          sessionId,
+          timeoutMs,
+        );
+        if (
+          method === "Input.dispatchMouseEvent" &&
+          params.type === "mouseReleased"
+        ) {
+          resolveDownload(artifact);
+        }
+        return result;
+      },
+    });
+    const source = await openTestPage(task, "https://example.test/source");
+
+    const downloadPromise = task
+      .page(source.label)
+      .waitForEvent("download", { timeout: 1_000 });
+    await assert.rejects(
+      async () => task.page(source.label).waitForEvent("download"),
+      /already has an active download wait/,
+    );
+    const clicked = task.page(source.label).click("#download");
+    setTimeout(releaseReady, 20);
+    await clicked;
+    const download = await downloadPromise;
+
+    assert.equal(download.url(), "https://example.test/report");
+    // The click waits until the download wait is armed.
+    assert.equal(calls[0], "ready");
+    assert(calls.includes("click"));
+  });
+});
+
 test("FileChooser.setFiles returns a dialog opened by the upload", async () => {
   await withFixture(async (fixture) => {
     const task = taskForRound(fixture, "round-a");
@@ -6456,6 +6613,56 @@ test("Page and TaskSpace CDP commands preserve their intended scope", async () =
       ),
       "task.cdp must use the selected space without a Page session",
     );
+  });
+});
+
+test("Page and TaskSpace CDP errors name the command and keep the browser's code and data", async () => {
+  await withFixture(async (fixture) => {
+    const task = taskForRound(fixture, "round-a");
+    const page = await openTestPage(task, "https://example.test/first");
+    const data =
+      "Failed to deserialize params.clip.x - BINDINGS: double value expected";
+    fixture.replyWithCdpError("Page.captureScreenshot", {
+      code: -32602,
+      message: "Invalid parameters",
+      data,
+    });
+    fixture.replyWithCdpError("Page.notAMethod", {
+      code: -32601,
+      message: "'Page.notAMethod' wasn't found",
+    });
+    fixture.replyWithCdpError("Browser.setWindowBounds", {
+      code: -32602,
+      message: "Invalid parameters",
+      data: "Failed to deserialize params.windowId",
+    });
+
+    await assert.rejects(
+      page.cdp("Page.captureScreenshot", { clip: { x: "a" } }),
+      (error) => {
+        assert.equal(
+          error.message,
+          `Page.captureScreenshot: Invalid parameters (${data})`,
+        );
+        assert.equal(error.method, "Page.captureScreenshot");
+        assert.equal(error.code, -32602);
+        assert.equal(error.data, data);
+        assert.equal(error.sessionId, "session:target-1");
+        assert.equal(error.cause.message, "Invalid parameters");
+        return true;
+      },
+    );
+    await assert.rejects(page.cdp("Page.notAMethod"), (error) => {
+      assert.equal(error.message, "'Page.notAMethod' wasn't found");
+      assert.equal(error.code, -32601);
+      assert.equal(error.data, undefined);
+      return true;
+    });
+    await assert.rejects(task.cdp("Browser.setWindowBounds"), {
+      message:
+        "Browser.setWindowBounds: Invalid parameters (Failed to deserialize params.windowId)",
+      code: -32602,
+    });
   });
 });
 

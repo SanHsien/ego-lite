@@ -5,3 +5,5 @@
 SanHsien 維護 Windows 支援範圍、CI 與 fork 文件。上游瀏覽器本體由廠商另行提供。
 
 `tools/check_upstream_updates.py` 逐字取自 [SanHsien/repo-fleet-ops](https://github.com/SanHsien/repo-fleet-ops) 的 `tools/canonical/check_upstream_updates.py`，採 MIT 授權，Copyright 2026 SanHsien。感謝 CitroLabs 與工具維護者。
+
+感謝 CitroLabs 與 [ego-lite 貢獻者](https://github.com/citrolabs/ego-lite/pulls)。依 MIT 授權引進 #966、#969、#970、#1010、#1011、#1014 的 SDK 與測試差異，套用至本版。另依 #943、#1022、#1041–1044、#1046 的問題描述自行調整技能、輸入、等待、檔案選擇與連線處理。

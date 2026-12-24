@@ -142,8 +142,61 @@ export function isCdpRequestTimeoutError(
   );
 }
 
-/** A CDP command error carrying the session it was addressed to. */
-export type CdpCommandError = Error & { sessionId?: string };
+/**
+ * A CDP command the browser answered with an error. `message` is the browser's
+ * own text, which the SDK matches on; `code` and `data` are the rest of its
+ * reply, where `data` says which parameter was wrong.
+ */
+export type CdpCommandError = Error & {
+  sessionId?: string;
+  method?: string;
+  code?: number;
+  data?: string;
+};
+
+const commandReplyErrors = new WeakSet<Error>();
+
+/** Build the error for the browser's error reply to `method`. */
+export function cdpReplyError(
+  method: string,
+  reply: any,
+  sessionId?: string,
+): CdpCommandError {
+  const error: CdpCommandError = new Error(
+    typeof reply === "string" ? reply : reply?.message || "CDP command failed",
+  );
+  error.method = method;
+  if (typeof reply?.code === "number") error.code = reply.code;
+  if (typeof reply?.data === "string" && reply.data) error.data = reply.data;
+  if (sessionId) error.sessionId = sessionId;
+  commandReplyErrors.add(error);
+  return error;
+}
+
+/**
+ * For a command the script chose itself (page.cdp, task.cdp): say which
+ * command the browser refused and why, since "Invalid parameters" alone is the
+ * same for every command in the script. Other errors pass through.
+ */
+export function describeCdpReplyError(error: unknown): unknown {
+  if (!(error instanceof Error) || !commandReplyErrors.has(error)) return error;
+  const reply = error as CdpCommandError;
+  const method = reply.method as string;
+  const named = reply.message.includes(method)
+    ? reply.message
+    : `${method}: ${reply.message}`;
+  const described: CdpCommandError = new Error(
+    reply.data && !named.includes(reply.data)
+      ? `${named} (${reply.data})`
+      : named,
+    { cause: error },
+  );
+  described.method = method;
+  if (reply.code !== undefined) described.code = reply.code;
+  if (reply.data !== undefined) described.data = reply.data;
+  if (reply.sessionId) described.sessionId = reply.sessionId;
+  return described;
+}
 
 /** The CDP session that issued a failed command is gone. */
 export function isSessionLostError(error: unknown): error is CdpCommandError {
@@ -668,11 +721,14 @@ export async function ensureSession(
   // the command it actually came for gets the rest of its budget.
   const setupWaitMs = Math.min(Math.max(1, timeoutMs), SESSION_SETUP_WAIT_MS);
   if (cached?.sessionId && Date.now() - cached.sessionAt < SESSION_TTL_MS) {
+    const initialSession = cached.sessionId;
     await Promise.all([
       enablePageEvents(cached.sessionId, setupWaitMs),
       enableNetworkTrackingForSession(cached.sessionId, false, setupWaitMs),
       enableOopifAutoAttach(cached.sessionId, setupWaitMs),
     ]);
+    if (cached.sessionId !== initialSession)
+      throw new Error("Page session was detached during setup");
     cached.sessionAt = Date.now();
     return cached.sessionId;
   }
@@ -694,7 +750,7 @@ export async function ensureSession(
     targetId = active.targetId;
   }
 
-  defaultTargetId = targetId;
+  if (!parentTargets.has(targetId)) defaultTargetId = targetId;
   const target = targetState(targetId);
   if (target.sessionInflight) {
     return target.sessionInflight;
@@ -714,12 +770,15 @@ export async function ensureSession(
         }
         registerSession(targetId, sessionId);
       }
+      const initialSession = target.sessionId;
       enableEgoAutomation(target.sessionId);
       await Promise.all([
         enablePageEvents(target.sessionId, setupWaitMs),
         enableNetworkTrackingForSession(target.sessionId, false, setupWaitMs),
         enableOopifAutoAttach(target.sessionId, setupWaitMs),
       ]);
+      if (!initialSession || target.sessionId !== initialSession)
+        throw new Error("Page session was detached during setup");
       target.sessionAt = Date.now();
       return target.sessionId;
     } finally {
@@ -1156,6 +1215,9 @@ export function prepareFileChooser(
     sessionId,
   )
     .then(() => {
+      // The action guard lives until its finally block, unlike an explicit wait.
+      if (cancel || observed || target.fileChooserInterception !== interception)
+        return;
       interception.timer = setTimeout(() => {
         const error: any = new Error(
           `page.waitForFileChooser timed out after ${timeoutMs}ms`,
@@ -1640,11 +1702,7 @@ function handleMessage(message) {
     }
     pending.delete(data.id);
     if (data.error) {
-      const error: CdpCommandError = new Error(
-        data.error.message || data.error,
-      );
-      if (entry.sessionId) error.sessionId = entry.sessionId;
-      entry.reject(error);
+      entry.reject(cdpReplyError(entry.method, data.error, entry.sessionId));
       return;
     }
     if (userControlProbeState === "stopped") {
@@ -1666,6 +1724,12 @@ function handleMessage(message) {
         ? sessionTargets.get(data.params.sessionId)
         : undefined);
     if (targetId) {
+      if (
+        data.method === "Target.detachedFromTarget" &&
+        data.params?.sessionId &&
+        targetStates.get(targetId)?.sessionId !== data.params.sessionId
+      )
+        return;
       clearTargetSessionTree(targetId, {
         remove: data.method === "Target.targetDestroyed",
       });
