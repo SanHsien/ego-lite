@@ -1,8 +1,9 @@
 {
   "name": "@citrolabs/ego",
   "version": "2.3.0",
-  "description": "Portable ego-browser Skill for AI agent hosts",
+  "description": "Windows ego-browser Skill for AI agent hosts",
   "type": "module",
+  "os": ["win32"],
   "scripts": {
     "test": "node --test \"tests/**/*.test.mjs\"",
     "package": "node ../scripts/package-plugins.mjs ego",
@@ -46,8 +47,8 @@
   ],
   "author": "citrolabs",
   "license": "MIT",
-  "homepage": "https://github.com/citrolabs/ego-lite",
-  "repository": "https://github.com/citrolabs/ego-lite",
+  "homepage": "https://github.com/SanHsien/ego-lite",
+  "repository": "https://github.com/SanHsien/ego-lite",
   "publishConfig": {
     "access": "public"
   }

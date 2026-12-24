@@ -4,11 +4,7 @@ import { readdir, readFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  guidePlatforms,
-  renderGuide,
-  selectPlatform,
-} from "../scripts/render-guide.mjs";
+import { renderGuide, selectPlatform } from "../scripts/render-guide.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const outDir = fileURLToPath(new URL("../dist/out/", import.meta.url));
@@ -25,28 +21,25 @@ const words = (markdown) =>
     .split(/\s+/)
     .filter(Boolean);
 
-const platformMarker = /^\s*<!--\s*\/?platform\b.*-->\s*$/gm;
-
-test("the bundled usage guide is the unwrapped source guide between version and end markers", async () => {
+test("the bundled usage guide contains the Windows source passages", async () => {
   const bundled = await readFile(join(outDir, "ego-browser/SKILL.md"), "utf8");
   const source = await readFile(guideSource, "utf8");
   const version = /^version: "([^"]+)"$/m.exec(source)[1];
   const lines = bundled.trimEnd().split("\n");
 
   assert.deepEqual((await readdir(join(outDir, "ego-browser"))).sort(), [
-    "SKILL.macos.md",
     "SKILL.md",
     "SKILL.windows.md",
   ]);
   assert.equal(
     lines[0],
-    `[ego-browser:skill] ego-browser usage guide v${version}`,
+    `[ego-browser:skill] ego-browser usage guide v${version} (windows)`,
   );
   assert.equal(lines.at(-1), `[ego-browser:skill] end of guide v${version}`);
-  const body = source
-    .replace(/^---\n[\s\S]*?\n---\n/, "")
-    .replace(platformMarker, "")
-    .trim();
+  const body = selectPlatform(
+    source.replace(/^---\n[\s\S]*?\n---\n/, ""),
+    "windows",
+  ).trim();
   const bundledBody = lines.slice(2, -2).join("\n");
   assert.deepEqual(words(bundledBody), words(body));
   assert.deepEqual(codeFences(bundledBody), codeFences(body));
@@ -86,43 +79,32 @@ test("the clearing-state reference does not clear a sign-in wall away", async ()
   assert.match(reference, /sign-in wall[^\n]*task\.handOff\(\)/i);
 });
 
-test("each platform guide keeps only its own passages", async () => {
+test("the named Windows guide matches the default guide", async () => {
   const source = await readFile(guideSource, "utf8");
   const version = /^version: "([^"]+)"$/m.exec(source)[1];
   const all = await readFile(join(outDir, "ego-browser/SKILL.md"), "utf8");
   const sourceBody = source.replace(/^---\n[\s\S]*?\n---\n/, "");
-  const guides = {};
-  for (const platform of guidePlatforms) {
-    const guide = await readFile(
-      join(outDir, `ego-browser/SKILL.${platform}.md`),
-      "utf8",
-    );
-    const lines = guide.trimEnd().split("\n");
-    assert.equal(
-      lines[0],
-      `[ego-browser:skill] ego-browser usage guide v${version} (${platform})`,
-    );
-    assert.equal(lines.at(-1), `[ego-browser:skill] end of guide v${version}`);
-    assert.ok(!/<!--/.test(guide));
-    assert.ok(guide.length <= 25_000);
-    // The platform guide is the source with the other platforms' blocks removed.
-    const expected = selectPlatform(sourceBody, platform).trim();
-    const bundledBody = lines.slice(2, -2).join("\n");
-    assert.deepEqual(words(bundledBody), words(expected));
-    assert.deepEqual(codeFences(bundledBody), codeFences(expected));
-    assert.ok(words(bundledBody).length <= words(all).length);
-    guides[platform] = guide;
-  }
-  assert.match(guides.windows, /^### Bash, Zsh, Git Bash$/m);
-  assert.match(guides.windows, /^### PowerShell$/m);
-  assert.match(guides.windows, /^### cmd$/m);
-  assert.match(guides.windows, /forward slashes/);
-  assert.match(guides.macos, /^ego-browser nodejs <<'EOF'$/m);
-  assert.doesNotMatch(
-    guides.macos,
-    /PowerShell|### cmd|Get-Content|forward slashes/,
+  const guide = await readFile(
+    join(outDir, "ego-browser/SKILL.windows.md"),
+    "utf8",
   );
-  assert.ok(guides.macos.length < guides.windows.length);
+  const lines = guide.trimEnd().split("\n");
+  assert.equal(
+    lines[0],
+    `[ego-browser:skill] ego-browser usage guide v${version} (windows)`,
+  );
+  assert.equal(lines.at(-1), `[ego-browser:skill] end of guide v${version}`);
+  assert.ok(!/<!--/.test(guide));
+  assert.ok(guide.length <= 25_000);
+  const expected = selectPlatform(sourceBody, "windows").trim();
+  const bundledBody = lines.slice(2, -2).join("\n");
+  assert.deepEqual(words(bundledBody), words(expected));
+  assert.deepEqual(codeFences(bundledBody), codeFences(expected));
+  assert.equal(guide, all);
+  assert.match(guide, /^### Bash, Zsh, Git Bash$/m);
+  assert.match(guide, /^### PowerShell$/m);
+  assert.match(guide, /^### cmd$/m);
+  assert.match(guide, /forward slashes/);
 });
 
 test("renderGuide drops table column padding outside code fences", () => {

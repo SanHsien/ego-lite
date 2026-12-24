@@ -18,7 +18,11 @@ import { rollup } from "rollup";
 import resolve from "@rollup/plugin-node-resolve";
 import typescript from "@rollup/plugin-typescript";
 
-import { guidePlatforms, renderGuide } from "./render-guide.mjs";
+import { renderGuide } from "./render-guide.mjs";
+
+if (process.platform !== "win32") {
+  throw new Error("This fork builds ego-browser for Windows only.");
+}
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = dirname(dirname(root));
@@ -106,20 +110,18 @@ try {
   await bundle.write({ file: bundledCli, format: "esm", sourcemap: false });
   await bundle.close();
 
-  // `SKILL.md` keeps every platform's passages, for launchers that do not
-  // pick a platform guide; `SKILL.<platform>.md` drops the others'.
+  // The fork ships the Windows guide as both the default and named guide.
   await mkdir(bundledGuideDir, { recursive: true });
   const guideMarkdown = await readFile(guideSource, "utf8");
+  const windowsGuide = renderGuide(guideMarkdown, {
+    platform: "windows",
+    name: guideSource,
+  });
   await writeFile(
     join(bundledGuideDir, "SKILL.md"),
-    renderGuide(guideMarkdown, { name: guideSource }),
+    windowsGuide,
   );
-  for (const platform of guidePlatforms) {
-    await writeFile(
-      join(bundledGuideDir, `SKILL.${platform}.md`),
-      renderGuide(guideMarkdown, { platform, name: guideSource }),
-    );
-  }
+  await writeFile(join(bundledGuideDir, "SKILL.windows.md"), windowsGuide);
   for (const entry of entrySkillEntries) {
     await cp(
       join(entrySkillSourceDir, entry),

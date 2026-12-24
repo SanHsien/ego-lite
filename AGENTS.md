@@ -1,3 +1,12 @@
+# SanHsien fork 維護指引
+
+- 本 fork 只支援與驗收 Windows 11。上游跨平台檔案保留供同步。
+- 推送、PR 與發版只指向 `SanHsien/ego-lite`。回貢上游須取得維護者當次明確同意。
+- 從最新 `origin/main` 建立工作樹與分支，完成後合回 main。
+- 先讀 [FORK.md](FORK.md)、[上游同步](docs/fork/UPSTREAM.md) 與 [決策紀錄](docs/fork/DECISIONS.md)。
+- Windows 本機入口為 `pwsh -NoProfile -File tools/dev_check.ps1`。上游瀏覽器本體另行提供。
+- 此 fork 的規則優先於下方保留的上游指引。
+
 # Repository Guidelines
 
 ## Project Overview

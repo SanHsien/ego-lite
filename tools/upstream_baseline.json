@@ -1,0 +1,10 @@
+{
+  "repo": "https://github.com/citrolabs/ego-lite.git",
+  "branch": "main",
+  "track": "commit",
+  "reviewed_through": "98d33c9de9d3a3d5dcfe1fe9cea64c8cf0feb29f",
+  "reviewed_date": "2026-12-06",
+  "reviewed_pr_through": 0,
+  "reviewed_issue_through": 0,
+  "decision_log": "docs/fork/DECISIONS.md"
+}

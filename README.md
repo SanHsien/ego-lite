@@ -1,3 +1,7 @@
+> **SanHsien Windows 維護版** · [繁體中文](README.zh-TW.md) · [Fork 維護說明](FORK.md)
+>
+> 本 fork 以 Windows 11 為驗收平台。上游公開的程式碼包含 ego-browser 工具與技能，瀏覽器本體由廠商另行提供。
+
 <div align="center">
 
 <img src="docs/assets/banner.png" alt="ego lite" width="100%" />

@@ -1,0 +1,34 @@
+name: Upstream check
+
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  report:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Report upstream changes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'upstream-review-report.md'
+          python tools/check_upstream_updates.py --output $report
+          $checkExit = $LASTEXITCODE
+          if (Test-Path -LiteralPath $report) {
+            Get-Content -LiteralPath $report -Raw -Encoding utf8 | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          }
+          exit $checkExit

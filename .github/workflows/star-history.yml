@@ -36,6 +36,7 @@ env:
 
 jobs:
   star-history:
+    if: github.repository == 'citrolabs/ego-lite'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1

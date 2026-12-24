@@ -23,8 +23,9 @@ jobs:
     # clears the label at once instead of at the next daily run. Skipping every
     # other comment avoids a container build per comment in the repository.
     if: >-
-      github.event_name != 'issue_comment' ||
-      contains(github.event.issue.labels.*.name, 'awaiting-reply')
+      github.repository == 'citrolabs/ego-lite' &&
+      (github.event_name != 'issue_comment' ||
+      contains(github.event.issue.labels.*.name, 'awaiting-reply'))
     runs-on: ubuntu-latest
     steps:
       # Third-party action, pinned to the commit behind tag 0.8.1.

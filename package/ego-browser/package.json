@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "A TypeScript single-file build of the ego-browser CDP harness.",
   "type": "module",
+  "os": ["win32"],
   "bin": {
     "ego-browser": "./dist/out/index.js"
   },

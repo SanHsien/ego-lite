@@ -1,0 +1,43 @@
+name: Windows CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package/ego-browser/package-lock.json
+      - name: Check fork maintenance files
+        run: ./tools/dev_check.ps1
+      - name: Install dependencies
+        working-directory: package/ego-browser
+        run: npm ci
+      - name: Check and test the browser tools
+        working-directory: package/ego-browser
+        run: |
+          npm run style:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+      - name: Check plugin formatting
+        run: |
+          & ./package/ego-browser/node_modules/.bin/prettier.cmd --check "plugins/**/*.{mjs,js,json,md}"
+      - name: Test agent plugin
+        working-directory: plugins/ego
+        run: npm test

@@ -27,7 +27,8 @@ jobs:
     # Skip fork PRs: GitHub withholds repository secrets from them, so the
     # review cannot run.
     if: >-
-      ${{ github.event.pull_request.draft == false
+      ${{ github.repository == 'citrolabs/ego-lite'
+      && github.event.pull_request.draft == false
       && (github.event.pull_request.user.type != 'Bot'
           || github.event.pull_request.user.login == 'wuwei-citro[bot]')
       && github.event.pull_request.head.repo.full_name == github.repository }}
