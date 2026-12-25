@@ -1839,10 +1839,10 @@ async function roleMatchActionability(
             return { actionable: false, blocker: "element has visibility: hidden" };
           }
           if (
-            ${JSON.stringify(actionabilityRequiresEnabled(actionability))} &&
+            ${actionabilityRequiresEnabled(actionability) ? "true" : "false"} &&
             isActionTargetDisabled(this)
           ) return { actionable: false, blocker: "element is disabled" };
-          if (${JSON.stringify(actionabilityRequiresPointer(actionability))}) {
+          if (${actionabilityRequiresPointer(actionability) ? "true" : "false"}) {
             const point = ${actionabilityPointJs(actionability, "this")};
             if (!point) {
               return { actionable: false, blocker: "element has no actionable point" };
@@ -2111,9 +2111,22 @@ function resolveAxSession(frameId, sessionId, iframeSessions) {
   return [{ frameId }, sessionId];
 }
 
+// Encode data as one JS string literal, including line separators and HTML delimiters.
+function locatorLiteral(value: string): string {
+  if (typeof value !== "string") throw new TypeError("Expected locator text");
+  return (
+    '"' +
+    value.replace(
+      /["\\\x00-\x1f<>&\u2028\u2029\ud800-\udfff]/g,
+      (unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0"),
+    ) +
+    '"'
+  );
+}
+
 export function buildFindElementJs(selector) {
   if (String(selector).startsWith("xpath=")) {
-    return `document.evaluate(${JSON.stringify(String(selector).slice(6))}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue`;
+    return `document.evaluate(${locatorLiteral(String(selector).slice(6))}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue`;
   }
   return buildCssFindJs(selector);
 }
@@ -2131,7 +2144,7 @@ function parseRawSelector(input) {
 
 function buildRawSelectorCountJs(selector) {
   if (selector.kind === "xpath") {
-    return `document.evaluate(${JSON.stringify(selector.selector)}, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null).snapshotLength`;
+    return `document.evaluate(${locatorLiteral(selector.selector)}, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null).snapshotLength`;
   }
   return buildCssCountJs(selector.selector);
 }
@@ -2139,7 +2152,7 @@ function buildRawSelectorCountJs(selector) {
 function buildRawSelectorElementsJs(selector) {
   if (selector.kind === "xpath") {
     return `(() => {
-              const result = document.evaluate(${JSON.stringify(selector.selector)}, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+              const result = document.evaluate(${locatorLiteral(selector.selector)}, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
               return Array.from({ length: result.snapshotLength }, (_, index) => result.snapshotItem(index));
             })()`;
   }
@@ -2190,10 +2203,10 @@ function buildActionableElementsJs(
                 style.visibility !== "hidden";
               if (!visible) return false;
               if (
-                ${JSON.stringify(actionabilityRequiresEnabled(actionability))} &&
+                ${actionabilityRequiresEnabled(actionability) ? "true" : "false"} &&
                 isActionTargetDisabled(element)
               ) return false;
-              if (!${JSON.stringify(actionabilityRequiresPointer(actionability))}) return true;
+              if (!${actionabilityRequiresPointer(actionability) ? "true" : "false"}) return true;
               const point = ${actionabilityPointJs(actionability, "element")};
               if (!point) return false;
               return Boolean(scrollRequestForPoint(element, point)) ||
@@ -2234,10 +2247,10 @@ async function firstActionabilityBlocker(
             if (style.display === "none") return "element has display: none";
             if (style.visibility === "hidden") return "element has visibility: hidden";
             if (
-              ${JSON.stringify(actionabilityRequiresEnabled(actionability))} &&
+              ${actionabilityRequiresEnabled(actionability) ? "true" : "false"} &&
               isActionTargetDisabled(element)
             ) return "element is disabled";
-            if (!${JSON.stringify(actionabilityRequiresPointer(actionability))}) continue;
+            if (!${actionabilityRequiresPointer(actionability) ? "true" : "false"}) continue;
             const point = ${actionabilityPointJs(actionability, "element")};
             if (!point) return "element has no actionable point";
             if (scrollRequestForPoint(element, point)) continue;
@@ -2418,7 +2431,7 @@ function actionabilityPointJs(
 function buildLocatorCenterJs(locator) {
   return `(() => {
             const count = ${buildLocatorCountJs(locator)};
-            if (count !== 1) return { error: ${JSON.stringify(`Locator ${locator.raw} matched`)} + ' ' + count + ' elements' };
+            if (count !== 1) return { error: ${locatorLiteral(`Locator ${locator.raw} matched`)} + ' ' + count + ' elements' };
             const el = ${buildLocatorFindJs(locator)};
             if (!el) return null;
             const rect = el.getBoundingClientRect();
@@ -2431,7 +2444,7 @@ function hrefElementsJs(href) {
             try {
               const u = new URL(el.href, location.href);
               const path = u.pathname + u.search + u.hash;
-              return path === ${JSON.stringify(href)} || u.href === ${JSON.stringify(href)};
+              return path === ${locatorLiteral(href)} || u.href === ${locatorLiteral(href)};
             } catch {
               return false;
             }
@@ -2441,9 +2454,9 @@ function hrefElementsJs(href) {
 function cssTextElementsJs(locator) {
   return `(() => {
             const spec = {
-              selector: ${JSON.stringify(locator.selector)},
-              mode: ${JSON.stringify(locator.mode)},
-              text: ${JSON.stringify(locator.text)}
+              selector: ${locatorLiteral(locator.selector)},
+              mode: ${locatorLiteral(locator.mode)},
+              text: ${locatorLiteral(locator.text)}
             };
             const normalize = (value) =>
               String(value ?? "")
@@ -2509,6 +2522,8 @@ function cssTextElementsJs(locator) {
 }
 
 function nthElementsJs(locator) {
+  if (!Number.isSafeInteger(locator.index))
+    throw new TypeError("Expected an integer locator index");
   return `(() => {
             const values = Array.from(${buildLocatorElementsJs(locator.locator)} || []);
             const index = ${locator.index} === -1 ? values.length - 1 : ${locator.index};
@@ -2520,8 +2535,8 @@ function textElementsJs(locator) {
   return `(() => {
             ${OPEN_SHADOW_QUERY_HELPER}
             const spec = {
-              mode: ${JSON.stringify(locator.mode)},
-              text: ${JSON.stringify(locator.text)}
+              mode: ${locatorLiteral(locator.mode)},
+              text: ${locatorLiteral(locator.text)}
             };
             const normalize = (value) =>
               String(value ?? "").replace(/\\s+/g, " ").trim();
@@ -2614,21 +2629,21 @@ const OPEN_SHADOW_QUERY_HELPER = `
 function buildCssQueryAllJs(selector) {
   return `(() => {
             ${OPEN_SHADOW_QUERY_HELPER}
-            return __egoQueryAllOpenShadow(${JSON.stringify(selector)});
+            return __egoQueryAllOpenShadow(${locatorLiteral(selector)});
           })()`;
 }
 
 function buildCssFindJs(selector) {
   return `(() => {
             ${OPEN_SHADOW_QUERY_HELPER}
-            return __egoQueryAllOpenShadow(${JSON.stringify(selector)})[0] || null;
+            return __egoQueryAllOpenShadow(${locatorLiteral(selector)})[0] || null;
           })()`;
 }
 
 function buildCssCountJs(selector) {
   return `(() => {
             ${OPEN_SHADOW_QUERY_HELPER}
-            return __egoQueryAllOpenShadow(${JSON.stringify(selector)}).length;
+            return __egoQueryAllOpenShadow(${locatorLiteral(selector)}).length;
           })()`;
 }
 

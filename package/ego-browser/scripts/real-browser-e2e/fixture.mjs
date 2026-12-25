@@ -1,6 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
+// Only the durations requested by the local browser cases are supported.
+const delays = new Map(
+  [
+    0, 250, 300, 400, 700, 750, 800, 1000, 1200, 1500, 2000, 3000, 10000, 12000,
+    60000, 120000,
+  ].map((ms) => [String(ms), ms]),
+);
+
 export async function closeFixtureServer(fixtureServer) {
   await new Promise((resolve) => {
     const timer = setTimeout(resolve, 1000);
@@ -70,10 +78,7 @@ export async function startFixtureServer(taskName) {
       // `delay` holds the response headers back, like a server that generates
       // an export before it answers: Chromium only creates the download, and
       // picks its target directory, once the headers arrive.
-      const delayMs = Math.min(
-        Number(url.searchParams.get("delay")) || 0,
-        10_000,
-      );
+      const delayMs = url.searchParams.get("delay") === "1500" ? 1500 : 0;
       setTimeout(() => {
         res.writeHead(200, {
           "content-type": "text/plain",
@@ -181,7 +186,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/api/slow") {
-      const delayMs = Number(url.searchParams.get("ms") || 250);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 250;
       setTimeout(() => {
         res.writeHead(200, {
           "content-type": "text/plain",
@@ -193,7 +198,11 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/api/status") {
-      const code = Number(url.searchParams.get("code") || 200);
+      const status = Number(url.searchParams.get("code"));
+      const code =
+        Number.isInteger(status) && status >= 200 && status <= 599
+          ? status
+          : 200;
       res.writeHead(code, {
         "content-type": "text/plain",
         "access-control-allow-origin": "*",
@@ -202,7 +211,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/api/bytes") {
-      const n = Math.max(0, Number(url.searchParams.get("n") || 0));
+      const n = url.searchParams.get("n") === "4096" ? 4096 : 0;
       res.writeHead(200, {
         "content-type": "text/plain",
         "access-control-allow-origin": "*",
@@ -349,7 +358,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/slow-frame") {
-      const delayMs = Number(url.searchParams.get("ms") || 800);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 800;
       res.writeHead(200, { "content-type": "text/html" });
       res.end(`<!doctype html>
         <html>
@@ -437,7 +446,7 @@ export async function startFixtureServer(taskName) {
       // the bottom of the viewport, and the input sits below it. With
       // ?slow=<ms> every wheel event also blocks the main thread for that long.
       const trap = url.searchParams.get("trap") === "1";
-      const slowMs = Number(url.searchParams.get("slow") || 0);
+      const slowMs = url.searchParams.get("slow") === "400" ? 400 : 0;
       res.writeHead(200, { "content-type": "text/html" });
       res.end(`<!doctype html>
         <html lang="en">
@@ -493,7 +502,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/oopif-network") {
-      const delayMs = Number(url.searchParams.get("ms") || 800);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 800;
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
         pageHtml("home", {
@@ -526,7 +535,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/slow-page") {
-      const delayMs = Number(url.searchParams.get("ms") || 250);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 250;
       const group = url.searchParams.get("group");
       if (group) {
         const inFlight = (slowPageInFlight.get(group) || 0) + 1;
@@ -549,7 +558,7 @@ export async function startFixtureServer(taskName) {
     if (url.pathname === "/hold-page") {
       // Hold the whole response so a main-frame navigation to this URL stays
       // started but not committed until the client stops it or gives up.
-      const holdMs = Number(url.searchParams.get("ms") || 60_000);
+      const holdMs = delays.get(url.searchParams.get("ms")) ?? 60_000;
       const timer = setTimeout(() => {
         res.writeHead(200, { "content-type": "text/html" });
         res.end(
@@ -563,7 +572,7 @@ export async function startFixtureServer(taskName) {
     if (url.pathname === "/render-blocked-page") {
       // The document commits at once, but a slow stylesheet in <head> keeps
       // it from rendering a frame until the stylesheet arrives.
-      const delayMs = Number(url.searchParams.get("ms") || 10_000);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 10_000;
       const key = url.searchParams.get("key") || "default";
       res.writeHead(200, {
         "content-type": "text/html",
@@ -580,7 +589,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/render-blocking.css") {
-      const delayMs = Number(url.searchParams.get("ms") || 10_000);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 10_000;
       const key = url.searchParams.get("key") || "default";
       const state = { requested: true, served: false, aborted: false };
       renderBlockingStylesheets.set(key, state);
@@ -618,7 +627,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/streamed-page") {
-      const delayMs = Number(url.searchParams.get("ms") || 1000);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 1000;
       res.writeHead(200, { "content-type": "text/html" });
       res.write(`<!doctype html><html><head><title>Streamed fixture</title></head>
         <body><h1 id="commit-marker">document committed</h1>
@@ -629,7 +638,7 @@ export async function startFixtureServer(taskName) {
       return;
     }
     if (url.pathname === "/domcontentloaded-page") {
-      const delayMs = Number(url.searchParams.get("ms") || 1500);
+      const delayMs = delays.get(url.searchParams.get("ms")) ?? 1500;
       res.writeHead(200, { "content-type": "text/html" });
       res.end(`<!doctype html>
         <html>
