@@ -78,7 +78,7 @@ pwsh -NoProfile -File tools/ego-auto-update.ps1 Status
 pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove
 ~~~
 
-Run checks now and updates when ready. Status shows the task, last updated commit and log path. Remove stops automatic updates and retains the SDK. The log is at `~/.local/share/ego-lite-updater/update.log`. Start a new agent session to load the new SDK. Re-run Install from updated main if the updater itself changes. Artifacts expire after 90 days; use the manual procedure below if needed.
+Run checks now and updates when ready. Status shows the task, last updated commit and log path. Remove stops automatic updates and retains the SDK. Before restoring the vendor CLI, run Remove, then `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`. Otherwise the next scheduled run can reinstall the fork. The log is at `~/.local/share/ego-lite-updater/update.log`. Start a new agent session to load the new SDK. Re-run Install from updated main if the updater itself changes. Artifacts expire after 90 days; use the manual procedure below if needed.
 
 ## Updates, recovery and safety
 

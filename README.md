@@ -62,7 +62,7 @@ Codex 與 Claude Code 的共用技能透過 PATH 呼叫 `ego-browser nodejs` 時
 
 手動更新可先同步 main，於 package/ego-browser 執行 `npm ci` 和 `npm test`，通過後在根目錄執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`。自動更新請見下節。
 
-回復原廠請執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
+回復原廠前，先執行 `pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove` 停用自動更新，再執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
 
 ### Codex、Claude Code、Antigravity、Hermes
 
