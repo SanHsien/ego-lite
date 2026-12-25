@@ -13,6 +13,24 @@
 - `plugins/ego/`：代理外掛套件。
 - `tools/`：Windows 維護檢查與上游追蹤工具。
 
+## 第一次設定
+
+只用瀏覽器可直接使用官網安裝版。要讓代理使用本版，先準備下方開發工具，再以一般使用者身分執行。已有本機倉庫可略過 clone。
+
+```powershell
+git clone https://github.com/SanHsien/ego-lite.git
+Set-Location ego-lite
+# PowerShell 7
+Test-Path "$HOME/.local/share/ego/active_version_dir/ego-browser.exe"
+Test-Path "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+Test-Path "$HOME/.codex/skills/ego-browser/SKILL.md"
+Test-Path "$HOME/.claude/skills/ego-browser/SKILL.md"
+```
+
+前兩項應為 True。後兩項分別檢查 Codex 和 Claude Code 的使用者技能。若缺少技能，先看 [技能入口](skills/ego-browser/SKILL.md) 與 [Windows 安裝說明](skills/ego-browser/references/install-windows.md)。既有連結可能由原廠管理，請勿覆蓋。啟動器不會替你安裝代理或外掛。
+
+在 Windows「編輯您帳戶的環境變數」中檢查使用者 Path。缺少時新增 `%USERPROFILE%\.local\bin`，移到原廠 CLI 前面，保留原廠項目以便回復。重新開啟代理後，依序完成下方建置、安裝與驗證。
+
 ## Windows 開發
 
 需要 PowerShell 7、Git、GitHub CLI 與 Node.js 22 以上。在倉庫根目錄執行：
@@ -83,6 +101,35 @@ ego-browser nodejs -e 'try { await cdp(null) } catch (e) { console.log(e.message
 ```
 
 預期最後顯示 `fork guard active`。若只有指南正常，或顯示 `guard unavailable`，先檢查 PATH 順序、別名和是否使用原廠絕對路徑。修改 PATH 後重開代理。若沒安裝啟動器，請從本節開頭重新安裝。已經開啟的會話可能仍在使用舊版。
+
+## 更新、故障排除與安全
+
+**更新**。確認目前是乾淨的 main、origin 指向本 fork，且要安裝的提交已通過 [Windows CI](https://github.com/SanHsien/ego-lite/actions/workflows/windows-ci.yml) 和 [CodeQL](https://github.com/SanHsien/ego-lite/actions/workflows/codeql.yml)。在倉庫根目錄執行。測試會透過已安裝的 CLI 啟動 Node.js。
+
+```powershell
+git status --short --branch
+git pull --ff-only origin main && pwsh -NoProfile -File tools/dev_check.ps1
+if ($LASTEXITCODE) { throw 'Repository check failed' }
+Push-Location package/ego-browser
+try {
+    npm ci && npm audit && npm test
+    if ($LASTEXITCODE) { throw 'SDK checks failed' }
+} finally { Pop-Location }
+pwsh -NoProfile -File tools/test-ego-sdk.ps1 && pwsh -NoProfile -File tools/ego-sdk.ps1 Update
+```
+
+更新後在兩個代理重跑上方驗證。原廠更新不會同步 fork，單獨 git pull 或重新建置也不會替換已安裝的 SDK。要回到先前的 fork 版本，可從可信任的舊提交另建工作樹，在該處建置、測試並執行 Update，略過拉取 main。
+
+| 現象 | 處理 |
+| --- | --- |
+| 找不到指令或載入原廠版本 | PowerShell 用 `Get-Command ego-browser -All`，Git Bash 用 `type -a ego-browser`。確認使用者目錄優先並重新啟動代理。 |
+| 找不到原廠 CLI | 檢查第一次設定的第一項。確認官網版已安裝並啟動，必要時修復原廠安裝。 |
+| 拒絕替換同名檔案 | 確認 `.local/bin/ego-browser.exe` 的來源。不要直接刪除未知執行檔。 |
+| 雜湊不符 | 停用啟動器並保留異常檔案供調查。確認來源可信後，將異常版本目錄移出 ego-lite-sdk，再重新建置安裝。 |
+| 更新遇到檔案鎖定 | 等目前的 CLI 呼叫結束，再用 `pwsh -NoProfile -File tools/ego-sdk.ps1 Status` 檢查舊版，然後重試。 |
+| 回復後仍看到 fork | 開新會話，查指令來源並移除呼叫端自行指定的 `--sdk-path`。回復只停用啟動器，保留版本與備份。 |
+
+**資料安全**。代理可能使用目前已登入的網站。只執行可信任的 Node.js 程式，避免把頁面內容、個人資料或憑證貼進紀錄。涉及發送、刪除或付款前先確認操作。SDK 限制部分 CDP 命令，無法隔離任意 JavaScript。CodeQL 覆蓋 JavaScript 與 TypeScript，詳見 [安全審查與實測範圍](REVIEW.md)。回報問題時附上版本、去識別化的錯誤文字、指令來源與重現步驟。
 
 ## 維護與來源
 

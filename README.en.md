@@ -13,6 +13,22 @@ Select Download on the [ego(lite) website](https://lite.ego.app/) to install the
 - `plugins/ego/`: agent plugin package.
 - `tools/`: Windows maintenance checks and upstream tracking.
 
+## First setup
+
+Use a normal Windows account. Skip cloning if you already have this fork. The first two checks verify the vendor CLI and compiler. The last two check the per-user skills for Codex and Claude Code.
+
+```powershell
+git clone https://github.com/SanHsien/ego-lite.git
+Set-Location ego-lite
+# PowerShell 7
+Test-Path "$HOME/.local/share/ego/active_version_dir/ego-browser.exe"
+Test-Path "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+Test-Path "$HOME/.codex/skills/ego-browser/SKILL.md"
+Test-Path "$HOME/.claude/skills/ego-browser/SKILL.md"
+```
+
+See the [skill entry point](skills/ego-browser/SKILL.md) and [Windows setup](skills/ego-browser/references/install-windows.md) for missing skills. Preserve vendor-managed links. The router does not install agents or plugins. Edit the user Path in Windows Environment Variables, keep the vendor entry for recovery and restart the agents after changes.
+
 ## Windows development
 
 Install PowerShell 7, Git, GitHub CLI and Node.js 22 or newer. From the repository root:
@@ -51,6 +67,35 @@ ego-browser nodejs -e 'try { await cdp(null) } catch (e) { console.log(e.message
 Expect `fork guard active`. If the guard is unavailable, check PATH, aliases and absolute paths, then restart the agent. The skill guide alone does not verify SDK selection.
 
 To update, sync trusted main and run `npm ci` and `npm test` in package/ego-browser. From the repository root run `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`. Use `Restore` instead to remove the router from command lookup and retain previous files. The vendor CLI remains at `%USERPROFILE%\.local\share\ego\active_version_dir\ego-browser.exe`. Existing sessions may retain their previous SDK.
+
+## Updates, recovery and safety
+
+Start at the repository root on a clean main tracking this fork. Verify the target commit passed Windows CI and CodeQL. The router test starts Node.js through the vendor CLI.
+
+```powershell
+git status --short --branch
+git pull --ff-only origin main && pwsh -NoProfile -File tools/dev_check.ps1
+if ($LASTEXITCODE) { throw 'Repository check failed' }
+Push-Location package/ego-browser
+try {
+    npm ci && npm audit && npm test
+    if ($LASTEXITCODE) { throw 'SDK checks failed' }
+} finally { Pop-Location }
+pwsh -NoProfile -File tools/test-ego-sdk.ps1 && pwsh -NoProfile -File tools/ego-sdk.ps1 Update
+```
+
+Repeat the agent checks after updating. Vendor updates, pulling changes and building alone do not switch the installed SDK. To return to a known fork commit, build and test in a separate worktree at that commit and run Update without pulling main.
+
+| Symptom | Action |
+| --- | --- |
+| Wrong command | Check `Get-Command ego-browser -All` or `type -a ego-browser`. Correct PATH and restart the agent. |
+| Missing vendor CLI | Repeat the first setup check. Start or repair the official installation. |
+| Unrelated file at destination | Identify its owner before changing it. Preserve unknown executables. |
+| Checksum mismatch | Run Restore and preserve the affected directory for investigation. After verifying the source, move the suspect directory outside ego-lite-sdk and rebuild. |
+| Locked file | Wait for calls to finish, check `pwsh -NoProfile -File tools/ego-sdk.ps1 Status`, then retry. |
+| Old SDK after Restore | Start a new session, check command resolution and remove explicit SDK overrides. Restore retains versions and backups. |
+
+Agents may use signed-in sites. Run only trusted Node.js scripts. Confirm sends, deletions and payments. Never include personal data or credentials in reports. Include versions, command resolution, redacted errors and reproduction steps. The CDP guard cannot isolate arbitrary JavaScript. CodeQL covers JavaScript and TypeScript. See the [review](REVIEW.md) for scope.
 
 ## Maintenance and source
 
