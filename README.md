@@ -60,9 +60,9 @@ ego-browser nodejs -e "console.log(typeof ego)"
 
 Codex 與 Claude Code 的共用技能透過 PATH 呼叫 `ego-browser nodejs` 時會自動載入已安裝的 SDK。啟動器驗證 index.js 的 SHA-256，再直接呼叫原廠 active_version_dir 下的 CLI。指定 `--sdk-path` 時沿用指定版本。skill、upgrade 與其他子命令仍由原廠處理。直接呼叫原廠絕對路徑、MCP 及瀏覽器介面不經啟動器。
 
-手動更新可先同步 main，於 package/ego-browser 執行 `npm ci` 和 `npm test`，通過後在根目錄執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`。自動更新請見下節。
+手動更新可先同步 main，於 package/ego-browser 執行 `npm ci` 和 `npm test`，通過後在根目錄執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`。桌面更新請見下節。
 
-回復原廠前，先執行 `pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove` 停用自動更新，再執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
+回復原廠前，先執行 `pwsh -NoProfile -File tools/ego-repo-update.ps1 Remove` 移除桌面更新檔，再執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
 
 ### Codex、Claude Code、Antigravity、Hermes
 
@@ -81,24 +81,24 @@ ego-browser nodejs -e "console.log(typeof ego)"
 
 第一行應顯示 `.local/bin/ego-lite-sdk/<SHA256>/index.js` 下的檔案，第二行應顯示 `object`。這能確認命令入口與 SDK 可啟動。桌面程式若仍找不到指令，重新啟動代理並檢查 PATH。雲端、遠端或 WSL 工作階段無法直接使用這台 Windows 的啟動器。各產品內建瀏覽器工具及 MCP 有自己的入口。
 
-### 自動更新
+### 桌面手動更新
 
-從可信任的本機 main 執行一次
-
-~~~powershell
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Install
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Check
-~~~
-
-安裝會建立目前使用者的 Windows 排程，登入時及每四小時檢查一次。它會下載 main 同一筆提交的 Windows CI 產物，等 Windows CI、CodeQL 和該次其他已觸發的檢查都成功才切換。上游專用 CI 在本 fork 略過。檢查未完成、失敗、產物過期或下載失敗時，保留現有 SDK。需要已登入的 GitHub CLI 和 PowerShell 7。
+從本機 repo 根目錄執行一次，會在 Windows 桌面建立 `ego-lite 更新.cmd`。需要 PowerShell 7、已登入的 GitHub CLI 和原廠 ego lite。舊版若有建立定時排程，安裝時會移除該排程。
 
 ~~~powershell
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Run
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Status
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Install
 ~~~
 
-Run 立即檢查並在可用時更新。Status 顯示排程、最後更新的提交與紀錄路徑。Remove 停用排程，保留已安裝的 SDK。紀錄位於 `.local/share/ego-lite-updater/update.log`。既有代理會話可能繼續使用舊版，開新會話即可重新載入。若更新器本身有變更，從更新後的 main 再執行一次 Install。產物保留 90 天；過期時可依下方手動流程安裝。
+之後雙擊桌面批次檔。更新器會查 `main` 的最新提交，並在 Windows CI、CodeQL 和該次其他已觸發的檢查都成功後，下載並套用同一提交的 SDK。上游專用 CI 在本 fork 略過。檢查未完成、失敗、產物過期或下載失敗時，保留目前 SDK。檢查只在手動執行時發生。
+
+~~~powershell
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Check
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Run
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Status
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Remove
+~~~
+
+Check 只查狀態，Run 檢查並在可用時更新，Status 顯示桌面檔案與最後更新的提交，Remove 移除桌面檔案並保留 SDK。紀錄在 `~/.local/share/ego-lite-updater/update.log`。更新後開新代理會話載入新版。更新器本身有變更時，先同步 repo，再執行 Install。CI 產物保留 90 天；過期時可依手動建置流程安裝。
 
 ## 更新、故障排除與安全
 

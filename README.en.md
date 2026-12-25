@@ -61,24 +61,24 @@ ego-browser nodejs -e "console.log(typeof ego)"
 
 The first command should show a file under `.local/bin/ego-lite-sdk/<SHA256>/index.js`, and the second should print `object`. Restart the desktop agent if it cannot find the command, then check PATH. Cloud, remote and WSL sessions cannot directly use this Windows launcher. Built-in browser tools and MCP use their own entry points.
 
-### Automatic updates
+### Desktop manual updates
 
-Run once from a trusted local main checkout
-
-~~~powershell
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Install
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Check
-~~~
-
-This creates a Windows task for the current user. It checks at logon and every four hours. It downloads the Windows CI artifact for the same main commit and switches only when Windows CI, CodeQL and the other triggered checks have succeeded. The upstream-only CI is skipped on this fork. Pending or failed checks, expired artifacts and failed downloads leave the installed SDK in place. GitHub CLI must be signed in. PowerShell 7 is required.
+Run once from the local repo root to create `ego-lite 更新.cmd` on the Windows desktop. PowerShell 7, a signed-in GitHub CLI and the vendor ego lite installation are required. Installation removes the old scheduled task if it belongs to this updater.
 
 ~~~powershell
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Run
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Status
-pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Install
 ~~~
 
-Run checks now and updates when ready. Status shows the task, last updated commit and log path. Remove stops automatic updates and retains the SDK. Before restoring the vendor CLI, run Remove, then `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`. Otherwise the next scheduled run can reinstall the fork. The log is at `~/.local/share/ego-lite-updater/update.log`. Start a new agent session to load the new SDK. Re-run Install from updated main if the updater itself changes. Artifacts expire after 90 days; use the manual procedure below if needed.
+Double-click the desktop file when you want to update. It checks the latest `main` commit and downloads the SDK for that commit only after Windows CI, CodeQL and the other triggered checks succeed. The upstream-only CI is skipped on this fork. Pending or failed checks, expired artifacts and failed downloads leave the installed SDK in place. No periodic checks run.
+
+~~~powershell
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Check
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Run
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Status
+pwsh -NoProfile -File tools/ego-repo-update.ps1 Remove
+~~~
+
+Check only reports status. Run checks and updates when ready. Status shows the launcher and last updated commit. Remove moves the desktop file aside and retains the SDK. The log is at `~/.local/share/ego-lite-updater/update.log`. Start a new agent session after updating. If the updater itself changes, sync the repo and run Install again. CI artifacts expire after 90 days; use the manual build procedure if needed.
 
 ## Updates, recovery and safety
 

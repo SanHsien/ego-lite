@@ -8,7 +8,9 @@ $ErrorActionPreference = 'Stop'
 $repo = 'SanHsien/ego-lite'
 $homeDir = Join-Path $HOME '.local/share/ego-lite-updater'
 $taskName = 'SanHsien-ego-lite-SDK'
-$installedScript = Join-Path $homeDir 'ego-auto-update.ps1'
+$desktop = [Environment]::GetFolderPath('DesktopDirectory')
+$launcher = Join-Path $desktop 'ego-lite 更新.cmd'
+$marker = 'rem SanHsien ego-lite manual updater'
 $stateFile = Join-Path $homeDir 'current.json'
 $logFile = Join-Path $homeDir 'update.log'
 
@@ -56,9 +58,27 @@ function Write-UpdateLog {
     }
     Add-Content -LiteralPath $logFile -Value ("{0:o} {1}" -f (Get-Date), $Message)
 }
+function Remove-LegacyTask {
+    $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($task) {
+        $legacy = Join-Path $homeDir 'ego-auto-update.ps1'
+        if (!($task.Actions | Where-Object { $_.Arguments -like "*$legacy*" })) {
+            throw "Scheduled task does not belong to this updater: $taskName"
+        }
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+    }
+}
+function Assert-ManagedLauncher {
+    if ((Test-Path -LiteralPath $launcher) -and
+        !((Get-Content -LiteralPath $launcher -TotalCount 3) -contains $marker)) {
+        throw "An unrelated desktop file already exists: $launcher"
+    }
+}
 if ($Action -eq 'Install') {
+    if (!$desktop -or !(Test-Path -LiteralPath $desktop -PathType Container)) { throw 'Desktop folder not found' }
+    Assert-ManagedLauncher
     [void][IO.Directory]::CreateDirectory($homeDir)
-    foreach ($name in 'ego-auto-update.ps1','ego-sdk.ps1','EgoRouter.cs') {
+    foreach ($name in 'ego-repo-update.ps1','ego-sdk.ps1','EgoRouter.cs') {
         $source = Join-Path $PSScriptRoot $name
         $dest = Join-Path $homeDir $name
         if ([IO.Path]::GetFullPath($source) -ne [IO.Path]::GetFullPath($dest)) {
@@ -67,24 +87,27 @@ if ($Action -eq 'Install') {
     }
     $pwsh = Get-Command pwsh.exe -All | Where-Object Source -NotMatch '\\WindowsApps\\' | Select-Object -First 1 -ExpandProperty Source
     if (!$pwsh) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
-    $taskAction = New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoProfile -NonInteractive -File "{0}" -Action Run' -f $installedScript)
-    $triggers = @(
-        (New-ScheduledTaskTrigger -AtLogOn -User ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)),
-        (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 4))
-    )
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    $principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
-    Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $triggers -Settings $settings -Principal $principal -Description 'Update ego-lite SDK after main CI succeeds' -Force | Out-Null
-    "Scheduled task installed: $taskName"
+    $batch = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ego-lite-update.cmd') -Raw).Replace('__PWSH__', $pwsh.Replace('%','%%'))
+    $batch = $batch -replace '\r?\n', [Environment]::NewLine
+    Remove-LegacyTask
+    [IO.File]::WriteAllText($launcher, $batch, [Text.UTF8Encoding]::new($false))
+    "Desktop launcher installed: $launcher"
     return
 }
 if ($Action -eq 'Remove') {
-    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-    'Automatic updates stopped; installed SDK retained.'
+    Assert-ManagedLauncher
+    Remove-LegacyTask
+    if (Test-Path -LiteralPath $launcher) {
+        [void][IO.Directory]::CreateDirectory($homeDir)
+        $backup = Join-Path $homeDir ("disabled-" + [guid]::NewGuid().ToString('N') + '.cmd')
+        [IO.File]::Move($launcher, $backup)
+    }
+    'Desktop launcher removed; installed SDK retained.'
     return
 }
 if ($Action -eq 'Status') {
-    Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Select-Object TaskName,State
+    "Desktop launcher: $launcher"
+    "Launcher present: $(Test-Path -LiteralPath $launcher)"
     if (Test-Path -LiteralPath $stateFile) { Get-Content -LiteralPath $stateFile }
     "Log: $logFile"
     return
@@ -101,7 +124,8 @@ try {
     $plan = Get-UpdatePlan
     if (!$plan.Ready) {
         Write-UpdateLog "Waiting for CI: $($plan.Commit)"
-        "Waiting for CI: $($plan.Commit)"
+        "CI has not passed. Keeping the installed SDK. Commit: $($plan.Commit)"
+        @($plan.Missing) + @($plan.Blocked) | ForEach-Object { "  $_" }
         return
     }
     $installer = Join-Path $PSScriptRoot 'ego-sdk.ps1'
@@ -131,6 +155,7 @@ try {
     Set-Content -LiteralPath $stateTemp -Value $state -Encoding utf8
     [IO.File]::Move($stateTemp, $stateFile, $true)
     Write-UpdateLog "Updated $($plan.Commit)"
+    "SDK updated to $($plan.Commit)."
 } catch {
     Write-UpdateLog ("Update failed: " + $_.Exception.Message)
     throw
