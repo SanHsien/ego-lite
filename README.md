@@ -46,6 +46,44 @@ Codex 與 Claude Code 的共用技能透過 PATH 呼叫 `ego-browser nodejs` 時
 
 回復原廠請執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
 
+### Codex 與 Claude Code 的日常用法
+
+安裝一次後，在任一代理裡直接說「請用 ego-browser 開啟 https://example.com，回報頁面標題，完成後只關閉這次建立的頁面」。不必每次建置、指定 SDK 路徑或另開瀏覽器。要確認代理真的使用這個入口，請它在自己的終端執行下列檢查。
+
+```text
+Codex / Claude Code
+  -> ego-browser nodejs
+  -> 使用者 .local/bin 中的啟動器
+  -> 原廠 CLI + 本機 fork SDK
+```
+
+**Codex（PowerShell）** 查詢指令來源並比對目前建置的檔案。請從倉庫根目錄執行。
+
+```powershell
+(Get-Command ego-browser).Source
+$sdk = ego-browser --fork-status
+$sdk
+(Get-FileHash $sdk).Hash -eq (Get-FileHash ./package/ego-browser/dist/out/index.js).Hash
+```
+
+**Claude Code（Git Bash）** 查詢實際執行檔與 SDK。
+
+```bash
+command -v ego-browser
+ego-browser --fork-status
+```
+
+兩邊應找到使用者家目錄下的 `.local/bin/ego-browser.exe`（Git Bash 可能省略副檔名），並指向同一份 `ego-lite-sdk/<SHA256>/index.js`。若已重新建置而雜湊比對為 False，先確認版本，再依上方更新程序切換。
+
+**兩邊各執行一次**。第一行讀取原廠操作指南。第二行用無效參數測試 fork 的防護，不會讀取 Cookie，也不需要開啟網站。
+
+```bash
+ego-browser skill
+ego-browser nodejs -e 'try { await cdp(null) } catch (e) { console.log(e.message.includes("A public CDP call cannot access profile") ? "fork guard active" : "guard unavailable") }'
+```
+
+預期最後顯示 `fork guard active`。若只有指南正常，或顯示 `guard unavailable`，先檢查 PATH 順序、別名和是否使用原廠絕對路徑。修改 PATH 後重開代理。若沒安裝啟動器，請從本節開頭重新安裝。已經開啟的會話可能仍在使用舊版。
+
 ## 維護與來源
 
 - [上游同步](docs/fork/UPSTREAM.md)
