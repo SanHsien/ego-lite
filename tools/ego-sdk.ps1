@@ -3,7 +3,8 @@
 param(
     [ValidateSet('Install','Update','Status','Restore')]
     [string]$Action = 'Status',
-    [string]$Bin = "$HOME\.local\bin"
+    [string]$Bin = "$HOME\.local\bin",
+    [string]$SdkPath
 )
 $ErrorActionPreference = 'Stop'
 $Bin = [IO.Path]::GetFullPath($Bin)
@@ -31,7 +32,7 @@ if ($Action -eq 'Restore') {
     "Vendor CLI $vendor"
     return
 }
-$sdk = Join-Path $PSScriptRoot '../package/ego-browser/dist/out/index.js'
+$sdk = if ($SdkPath) { (Resolve-Path -LiteralPath $SdkPath).Path } else { Join-Path $PSScriptRoot '../package/ego-browser/dist/out/index.js' }
 $hash = (Get-FileHash -LiteralPath $sdk -Algorithm SHA256).Hash
 $release = Join-Path $root $hash
 [void][IO.Directory]::CreateDirectory($release)

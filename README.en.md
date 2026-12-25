@@ -44,29 +44,41 @@ Build output is in `package/ego-browser/dist/out/`. Connecting requires the sepa
 
 If Git checks out skill links as text files on Windows, copy the skill from `skills/ego-browser/` to the skill directory used by your agent.
 
-## Daily use with Codex and Claude Code
+### Codex, Claude Code, Antigravity and Hermes
 
-Start the installed Windows browser. After building, return to the repository root. The router requires the Windows .NET Framework 4 compiler. Put `%USERPROFILE%\.local\bin` before the vendor CLI on your user PATH.
+Ask any Windows desktop agent to use ego-browser to open https://example.com, report the title and close only the page it created. The agent needs a local terminal. All four can use the installed SDK through the same launcher.
 
-```powershell
-pwsh -NoProfile -File tools/test-ego-sdk.ps1
-pwsh -NoProfile -File tools/ego-sdk.ps1 Install
-(Get-Command ego-browser).Source
+- Codex and Claude Code load skills from their user directories or plugins.
+- Antigravity reads `~/.gemini/config/skills/ego-browser` and `~/.agents/skills/ego-browser`.
+- Native Windows Hermes uses `%LOCALAPPDATA%/hermes/skills/ego-browser` by default. On this computer it links to the shared skill. Other installations may use a different HERMES_HOME.
+
+Run these commands in each agent's local terminal. Use `(Get-Command ego-browser).Source` in PowerShell or `command -v ego-browser` in Git Bash to check the path.
+
+~~~text
 ego-browser --fork-status
-```
+ego-browser nodejs -e "console.log(typeof ego)"
+~~~
 
-Ask either agent to use ego-browser to open https://example.com, report its title and close only the page it created. The router adds the installed SDK to ordinary `ego-browser nodejs` calls. Explicit `--sdk-path` overrides it. The vendor handles other commands. Absolute vendor paths, MCP and the browser UI bypass the router.
+The first command should show a file under `.local/bin/ego-lite-sdk/<SHA256>/index.js`, and the second should print `object`. Restart the desktop agent if it cannot find the command, then check PATH. Cloud, remote and WSL sessions cannot directly use this Windows launcher. Built-in browser tools and MCP use their own entry points.
 
-In Claude Code's Git Bash, run `command -v ego-browser` and `ego-browser --fork-status`. Both agents should resolve the router under `.local/bin` and the same `ego-lite-sdk/<SHA256>/index.js`. Run these commands in each agent to check the SDK guard without opening a site.
+### Automatic updates
 
-```bash
-ego-browser skill
-ego-browser nodejs -e 'try { await cdp(null) } catch (e) { console.log(e.message.includes("A public CDP call cannot access profile") ? "fork guard active" : "guard unavailable") }'
-```
+Run once from a trusted local main checkout
 
-Expect `fork guard active`. If the guard is unavailable, check PATH, aliases and absolute paths, then restart the agent. The skill guide alone does not verify SDK selection.
+~~~powershell
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Install
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Check
+~~~
 
-To update, sync trusted main and run `npm ci` and `npm test` in package/ego-browser. From the repository root run `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`. Use `Restore` instead to remove the router from command lookup and retain previous files. The vendor CLI remains at `%USERPROFILE%\.local\share\ego\active_version_dir\ego-browser.exe`. Existing sessions may retain their previous SDK.
+This creates a Windows task for the current user. It checks at logon and every four hours. It downloads the Windows CI artifact for the same main commit and switches only when Windows CI, CodeQL and the other triggered checks have succeeded. The upstream-only CI is skipped on this fork. Pending or failed checks, expired artifacts and failed downloads leave the installed SDK in place. GitHub CLI must be signed in. PowerShell 7 is required.
+
+~~~powershell
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Run
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Status
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove
+~~~
+
+Run checks now and updates when ready. Status shows the task, last updated commit and log path. Remove stops automatic updates and retains the SDK. The log is at `~/.local/share/ego-lite-updater/update.log`. Start a new agent session to load the new SDK. Re-run Install from updated main if the updater itself changes. Artifacts expire after 90 days; use the manual procedure below if needed.
 
 ## Updates, recovery and safety
 

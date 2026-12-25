@@ -41,3 +41,20 @@ jobs:
       - name: Test agent plugin
         working-directory: plugins/ego
         run: npm test
+
+      - name: Prepare SDK artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'ego-sdk'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          Copy-Item package/ego-browser/dist/out/index.js (Join-Path $dir 'index.js')
+          Set-Content -LiteralPath (Join-Path $dir 'commit.txt') -Value $env:GITHUB_SHA -NoNewline -Encoding ascii
+      - name: Upload SDK artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ego-sdk-${{ github.sha }}
+          path: ${{ runner.temp }}/ego-sdk/
+          if-no-files-found: error
+          retention-days: 90

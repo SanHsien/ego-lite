@@ -60,47 +60,45 @@ ego-browser nodejs -e "console.log(typeof ego)"
 
 Codex 與 Claude Code 的共用技能透過 PATH 呼叫 `ego-browser nodejs` 時會自動載入已安裝的 SDK。啟動器驗證 index.js 的 SHA-256，再直接呼叫原廠 active_version_dir 下的 CLI。指定 `--sdk-path` 時沿用指定版本。skill、upgrade 與其他子命令仍由原廠處理。直接呼叫原廠絕對路徑、MCP 及瀏覽器介面不經啟動器。
 
-更新時先同步可信任的 main，於 package/ego-browser 執行 `npm ci` 和 `npm test`，通過後在根目錄執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`。雜湊只檢查安裝後的完整性。此工具不會自動下載或信任新版本。
+手動更新可先同步 main，於 package/ego-browser 執行 `npm ci` 和 `npm test`，通過後在根目錄執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Update`。自動更新請見下節。
 
 回復原廠請執行 `pwsh -NoProfile -File tools/ego-sdk.ps1 Restore`。啟動器會移至 ego-lite-sdk 目錄保留，SDK 版本也保留。若舊終端沒有原廠 PATH，重新開啟終端或直接執行 `& "$HOME/.local/share/ego/active_version_dir/ego-browser.exe" skill`。切換不會重啟已存在的瀏覽器或會話。
 
-### Codex 與 Claude Code 的日常用法
+### Codex、Claude Code、Antigravity、Hermes
 
-安裝一次後，在任一代理裡直接說「請用 ego-browser 開啟 https://example.com，回報頁面標題，完成後只關閉這次建立的頁面」。不必每次建置、指定 SDK 路徑或另開瀏覽器。要確認代理真的使用這個入口，請它在自己的終端執行下列檢查。
+在任一 Windows 桌面代理中說「請用 ego-browser 開啟 https://example.com，回報標題，完成後關閉這次建立的頁面」。代理需能在本機終端執行指令。四者呼叫同一個啟動器即可使用目前安裝的 SDK。
 
-```text
-Codex / Claude Code
-  -> ego-browser nodejs
-  -> 使用者 .local/bin 中的啟動器
-  -> 原廠 CLI + 本機 fork SDK
-```
+- Codex、Claude Code 使用各自的使用者技能目錄。也可從外掛提供技能。
+- Antigravity 可讀取 `~/.gemini/config/skills/ego-browser` 或 `~/.agents/skills/ego-browser`。
+- Hermes 原生 Windows 版預設使用 `%LOCALAPPDATA%/hermes/skills/ego-browser`。這台電腦的該目錄已連到共用技能。其他安裝方式可能使用不同的 HERMES_HOME。
 
-**Codex（PowerShell）** 查詢指令來源並比對目前建置的檔案。請從倉庫根目錄執行。
+在各代理的本機終端執行下列命令。PowerShell 可用 `(Get-Command ego-browser).Source`，Git Bash 可用 `command -v ego-browser` 查路徑。
 
-```powershell
-(Get-Command ego-browser).Source
-$sdk = ego-browser --fork-status
-$sdk
-(Get-FileHash $sdk).Hash -eq (Get-FileHash ./package/ego-browser/dist/out/index.js).Hash
-```
-
-**Claude Code（Git Bash）** 查詢實際執行檔與 SDK。
-
-```bash
-command -v ego-browser
+~~~text
 ego-browser --fork-status
-```
+ego-browser nodejs -e "console.log(typeof ego)"
+~~~
 
-兩邊應找到使用者家目錄下的 `.local/bin/ego-browser.exe`（Git Bash 可能省略副檔名），並指向同一份 `ego-lite-sdk/<SHA256>/index.js`。若已重新建置而雜湊比對為 False，先確認版本，再依上方更新程序切換。
+第一行應顯示 `.local/bin/ego-lite-sdk/<SHA256>/index.js` 下的檔案，第二行應顯示 `object`。這能確認命令入口與 SDK 可啟動。桌面程式若仍找不到指令，重新啟動代理並檢查 PATH。雲端、遠端或 WSL 工作階段無法直接使用這台 Windows 的啟動器。各產品內建瀏覽器工具及 MCP 有自己的入口。
 
-**兩邊各執行一次**。第一行讀取原廠操作指南。第二行用無效參數測試 fork 的防護，不會讀取 Cookie，也不需要開啟網站。
+### 自動更新
 
-```bash
-ego-browser skill
-ego-browser nodejs -e 'try { await cdp(null) } catch (e) { console.log(e.message.includes("A public CDP call cannot access profile") ? "fork guard active" : "guard unavailable") }'
-```
+從可信任的本機 main 執行一次
 
-預期最後顯示 `fork guard active`。若只有指南正常，或顯示 `guard unavailable`，先檢查 PATH 順序、別名和是否使用原廠絕對路徑。修改 PATH 後重開代理。若沒安裝啟動器，請從本節開頭重新安裝。已經開啟的會話可能仍在使用舊版。
+~~~powershell
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Install
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Check
+~~~
+
+安裝會建立目前使用者的 Windows 排程，登入時及每四小時檢查一次。它會下載 main 同一筆提交的 Windows CI 產物，等 Windows CI、CodeQL 和該次其他已觸發的檢查都成功才切換。上游專用 CI 在本 fork 略過。檢查未完成、失敗、產物過期或下載失敗時，保留現有 SDK。需要已登入的 GitHub CLI 和 PowerShell 7。
+
+~~~powershell
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Run
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Status
+pwsh -NoProfile -File tools/ego-auto-update.ps1 Remove
+~~~
+
+Run 立即檢查並在可用時更新。Status 顯示排程、最後更新的提交與紀錄路徑。Remove 停用排程，保留已安裝的 SDK。紀錄位於 `.local/share/ego-lite-updater/update.log`。既有代理會話可能繼續使用舊版，開新會話即可重新載入。若更新器本身有變更，從更新後的 main 再執行一次 Install。產物保留 90 天；過期時可依下方手動流程安裝。
 
 ## 更新、故障排除與安全
 
