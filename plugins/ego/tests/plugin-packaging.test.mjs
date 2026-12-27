@@ -522,6 +522,22 @@ test("a missing host adapter fails the batch without replacing previous artifact
   }
 });
 
+// Keep real file symlinks on capable runners. Without SeCreateSymbolicLinkPrivilege,
+// exercise the same refusal with a junction into the directory containing the file.
+function linkExternalFile(target, link) {
+  try {
+    symlinkSync(target, link, "file");
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+    symlinkSync(dirname(target), link, "junction");
+  }
+  assert.ok(lstatSync(link).isSymbolicLink());
+}
+
+function linkDirectory(target, link) {
+  symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+}
+
 for (const kind of [
   "external-file",
   "missing-skill",
@@ -536,20 +552,20 @@ for (const kind of [
     try {
       write(join(root, "outside", "secret.txt"), "PRIVATE-DATA\n");
       if (kind === "external-file")
-        symlinkSync(
+        linkExternalFile(
           join(root, "outside", "secret.txt"),
           join(root, "plugins", "ego", "leak.txt"),
         );
       if (kind === "canonical-child")
-        symlinkSync(
+        linkExternalFile(
           join(root, "outside", "secret.txt"),
           join(root, "skills", "ego-browser", "secret.txt"),
         );
-      if (kind === "output-link") symlinkSync(join(root, "outside"), output);
+      if (kind === "output-link") linkDirectory(join(root, "outside"), output);
       if (kind === "missing-skill" || kind === "different-skill") {
         // rmSync() refuses a symlink to a directory on Node 24.4.
         unlinkSync(skillLink);
-        symlinkSync(
+        linkDirectory(
           join(root, kind === "missing-skill" ? "missing" : "outside"),
           skillLink,
         );
@@ -559,6 +575,10 @@ for (const kind of [
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /symbolic link|canonical Skill/i);
       assert.equal(readlinkSync(skillLink), before);
+      assert.equal(
+        readFileSync(join(root, "outside", "secret.txt"), "utf8"),
+        "PRIVATE-DATA\n",
+      );
       assert.equal(existsSync(join(output, "ego-v1.3.1")), false);
     } finally {
       rmSync(root, { recursive: true, force: true });

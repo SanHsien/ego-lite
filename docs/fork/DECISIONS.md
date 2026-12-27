@@ -65,3 +65,9 @@
 
 - 依賴新鮮度只看 npm。上游自有的 workflow 仍使用浮動版本，維持與上游一致；Actions 更新交給 Dependabot。fork 自有的兩個 workflow 已固定到提交編號。
 - `@types/node`、`rollup`、`typescript` 的大版本更新暫緩，理由與到期版本記在 `.github/dependency-deferrals.json`。
+
+## 2026-12-27 桌面更新與 Windows 外掛測試
+
+手動更新仍以同一筆 main 提交、Windows CI 產物及全部適用檢查成功為條件。下載後若 main 或 CI 改變，會在視窗提示稍後重試。若驗證後的 SDK 內容沒有改變，只更新提交紀錄，避免重建啟動程式和累積備份。安裝時一併保留批次檔範本，方便從已安裝目錄重新建立捷徑。
+
+外掛打包測試在一般 Windows 帳號遇到建立符號連結的 `EPERM`。目錄使用 NTFS 連接點。檔案優先測真正的符號連結，僅當 Windows 拒絕建立時才用指向含測試檔目錄的連接點，仍須驗證打包拒絕、沒有產物、來源檔內容不變。
