@@ -67,6 +67,7 @@ try {
         }
     }
 
+    & (Join-Path $PSScriptRoot 'test-ego-repo-update.ps1')
     Write-Output 'Windows fork maintenance check passed.'
 } finally {
     Pop-Location

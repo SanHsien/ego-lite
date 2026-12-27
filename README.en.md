@@ -71,6 +71,8 @@ pwsh -NoProfile -File tools/ego-repo-update.ps1 Install
 
 Double-click the desktop file when you want to update. It checks the latest `main` commit and downloads the SDK for that commit only after Windows CI, CodeQL and the other triggered checks succeed. The upstream-only CI is skipped on this fork. Pending or failed checks, expired artifacts and failed downloads leave the installed SDK in place. No periodic checks run.
 
+When the SDK bytes match the installed version, the updater records the verified commit and leaves the launcher in place. If main or CI changes during download, it asks you to run it again later. Run `Install` once from the updated checkout to refresh an older desktop updater.
+
 ~~~powershell
 pwsh -NoProfile -File tools/ego-repo-update.ps1 Check
 pwsh -NoProfile -File tools/ego-repo-update.ps1 Run

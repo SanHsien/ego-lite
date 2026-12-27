@@ -91,6 +91,8 @@ pwsh -NoProfile -File tools/ego-repo-update.ps1 Install
 
 之後雙擊桌面批次檔。更新器會查 `main` 的最新提交，並在 Windows CI、CodeQL 和該次其他已觸發的檢查都成功後，下載並套用同一提交的 SDK。上游專用 CI 在本 fork 略過。檢查未完成、失敗、產物過期或下載失敗時，保留目前 SDK。檢查只在手動執行時發生。
 
+若新提交的 SDK 與目前版本內容相同，更新器只記錄已驗證的提交，保留現有啟動程式。下載期間若 main 或 CI 改變，會提示稍後再執行。舊版桌面更新器須從新版 repo 重跑一次 `Install` 才會套用這些改進。
+
 ~~~powershell
 pwsh -NoProfile -File tools/ego-repo-update.ps1 Check
 pwsh -NoProfile -File tools/ego-repo-update.ps1 Run

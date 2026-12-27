@@ -74,11 +74,82 @@ function Assert-ManagedLauncher {
         throw "An unrelated desktop file already exists: $launcher"
     }
 }
+function Invoke-RepoUpdate {
+    param([string]$Installer = (Join-Path $PSScriptRoot 'ego-sdk.ps1'))
+    $lock = $null
+    $temp = $null
+    try {
+        [void][IO.Directory]::CreateDirectory($homeDir)
+        $lock = [IO.File]::Open((Join-Path $homeDir 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        $plan = Get-UpdatePlan
+        if (!$plan.Ready) {
+            Write-UpdateLog "Waiting for CI: $($plan.Commit)"
+            "CI has not passed. Keeping the installed SDK. Commit: $($plan.Commit)"
+            @($plan.Missing) + @($plan.Blocked) | ForEach-Object { "  $_" }
+            return
+        }
+        $active = & $installer Status
+        if ((Test-Path -LiteralPath $stateFile) -and [IO.File]::Exists($active)) {
+            $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+            if ($state.Commit -eq $plan.Commit -and (Get-FileHash -LiteralPath $active).Hash -eq $state.SdkHash) {
+                'SDK already current.'
+                return
+            }
+        }
+        $temp = Join-Path ([IO.Path]::GetTempPath()) ('ego-lite-update-' + [guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($temp)
+        & $script:gh run download $plan.RunId -R $repo --name "ego-sdk-$($plan.Commit)" --dir $temp
+        if ($LASTEXITCODE) { throw 'SDK artifact download failed' }
+        if ((Get-Content -LiteralPath (Join-Path $temp 'commit.txt') -Raw).Trim() -ne $plan.Commit) { throw 'Artifact commit mismatch' }
+        $sdk = Join-Path $temp 'index.js'
+        $hash = (Get-FileHash -LiteralPath $sdk).Hash
+        $latest = Get-UpdatePlan
+        if (!$latest.Ready -or $latest.Commit -ne $plan.Commit -or $latest.RunId -ne $plan.RunId) {
+            $notice = 'Main or CI changed during download. SDK unchanged. Run the updater again later.'
+            Write-UpdateLog $notice
+            $notice
+            return
+        }
+        # A docs-only commit can have the same SDK. Verify the active router again.
+        $active = & $installer Status
+        $unchanged = [IO.File]::Exists($active) -and (Get-FileHash -LiteralPath $active).Hash -eq $hash
+        if (!$unchanged) {
+            & $installer Update -SdkPath $sdk
+        }
+        $state = @{ Commit = $plan.Commit; SdkHash = $hash; Updated = (Get-Date).ToString('o') } | ConvertTo-Json
+        $stateTemp = Join-Path $homeDir 'current.tmp'
+        Set-Content -LiteralPath $stateTemp -Value $state -Encoding utf8
+        [IO.File]::Move($stateTemp, $stateFile, $true)
+        $message = if ($unchanged) {
+            "SDK unchanged. Verified $($plan.Commit)."
+        } else {
+            "SDK updated to $($plan.Commit)."
+        }
+        Write-UpdateLog $message
+        $message
+    } catch {
+        Write-UpdateLog ("Update failed: " + $_.Exception.Message)
+        throw
+    } finally {
+        if ($lock) { $lock.Dispose() }
+        if ($temp) {
+            $full = [IO.Path]::GetFullPath($temp)
+            $parent = [IO.Path]::GetDirectoryName($full)
+            if ($parent.TrimEnd('\','/') -eq [IO.Path]::GetTempPath().TrimEnd('\','/') -and
+                [IO.Path]::GetFileName($full) -match '^ego-lite-update-[0-9a-f]{32}$') {
+                Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+# Dot-source only to load commands for the isolated tests.
+if ($MyInvocation.InvocationName -eq '.') { return }
 if ($Action -eq 'Install') {
     if (!$desktop -or !(Test-Path -LiteralPath $desktop -PathType Container)) { throw 'Desktop folder not found' }
     Assert-ManagedLauncher
     [void][IO.Directory]::CreateDirectory($homeDir)
-    foreach ($name in 'ego-repo-update.ps1','ego-sdk.ps1','EgoRouter.cs') {
+    foreach ($name in 'ego-repo-update.ps1','ego-sdk.ps1','EgoRouter.cs','ego-lite-update.cmd') {
         $source = Join-Path $PSScriptRoot $name
         $dest = Join-Path $homeDir $name
         if ([IO.Path]::GetFullPath($source) -ne [IO.Path]::GetFullPath($dest)) {
@@ -116,57 +187,4 @@ if ($Action -eq 'Check') {
     Get-UpdatePlan | ConvertTo-Json -Depth 4
     return
 }
-$lock = $null
-$temp = $null
-try {
-    [void][IO.Directory]::CreateDirectory($homeDir)
-    $lock = [IO.File]::Open((Join-Path $homeDir 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-    $plan = Get-UpdatePlan
-    if (!$plan.Ready) {
-        Write-UpdateLog "Waiting for CI: $($plan.Commit)"
-        "CI has not passed. Keeping the installed SDK. Commit: $($plan.Commit)"
-        @($plan.Missing) + @($plan.Blocked) | ForEach-Object { "  $_" }
-        return
-    }
-    $installer = Join-Path $PSScriptRoot 'ego-sdk.ps1'
-    $active = & $installer Status
-    if ((Test-Path -LiteralPath $stateFile) -and (Test-Path -LiteralPath $active -PathType Leaf)) {
-        $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
-        if ($state.Commit -eq $plan.Commit -and (Get-FileHash -LiteralPath $active).Hash -eq $state.SdkHash) {
-            'SDK already current.'
-            return
-        }
-    }
-    $temp = Join-Path ([IO.Path]::GetTempPath()) ('ego-lite-update-' + [guid]::NewGuid().ToString('N'))
-    [void][IO.Directory]::CreateDirectory($temp)
-    & $script:gh run download $plan.RunId -R $repo --name "ego-sdk-$($plan.Commit)" --dir $temp
-    if ($LASTEXITCODE) { throw 'SDK artifact download failed' }
-    if ((Get-Content -LiteralPath (Join-Path $temp 'commit.txt') -Raw).Trim() -ne $plan.Commit) { throw 'Artifact commit mismatch' }
-    $sdk = Join-Path $temp 'index.js'
-    $hash = (Get-FileHash -LiteralPath $sdk).Hash
-    $latest = Get-UpdatePlan
-    if (!$latest.Ready -or $latest.Commit -ne $plan.Commit -or $latest.RunId -ne $plan.RunId) {
-        Write-UpdateLog 'Main or CI changed during download; waiting for next run.'
-        return
-    }
-    & $installer Update -SdkPath $sdk
-    $state = @{ Commit = $plan.Commit; SdkHash = $hash; Updated = (Get-Date).ToString('o') } | ConvertTo-Json
-    $stateTemp = Join-Path $homeDir 'current.tmp'
-    Set-Content -LiteralPath $stateTemp -Value $state -Encoding utf8
-    [IO.File]::Move($stateTemp, $stateFile, $true)
-    Write-UpdateLog "Updated $($plan.Commit)"
-    "SDK updated to $($plan.Commit)."
-} catch {
-    Write-UpdateLog ("Update failed: " + $_.Exception.Message)
-    throw
-} finally {
-    if ($lock) { $lock.Dispose() }
-    if ($temp) {
-        $full = [IO.Path]::GetFullPath($temp)
-        $parent = [IO.Path]::GetDirectoryName($full)
-        if ($parent.TrimEnd('\','/') -eq [IO.Path]::GetTempPath().TrimEnd('\','/') -and
-            [IO.Path]::GetFileName($full) -match '^ego-lite-update-[0-9a-f]{32}$') {
-            Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
+Invoke-RepoUpdate
