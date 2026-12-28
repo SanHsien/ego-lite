@@ -1,8 +1,7 @@
 name: Purge Camo Cache
 
+# Fork patch: manual only. The job below only runs upstream, so every scheduled run here was skipped. See docs/fork/DECISIONS.md, 2026-12-28.
 on:
-  schedule:
-    - cron: '0 0 * * *'
   workflow_dispatch:
 
 jobs:

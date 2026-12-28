@@ -1,9 +1,7 @@
 name: Star History
 
+# Fork patch: manual only. The job below only runs upstream, so every scheduled run here was skipped. See docs/fork/DECISIONS.md, 2026-12-28.
 on:
-  schedule:
-    # Daily at 04:17 UTC. Off the hour to avoid the top-of-hour Actions rush.
-    - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
       force:

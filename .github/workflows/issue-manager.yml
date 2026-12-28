@@ -4,16 +4,9 @@ name: Issue Manager
 # without a new comment. The support bot adds the label right after it posts a
 # reply; any later comment removes it again, so only silence closes an issue.
 
+# Fork patch: manual only. The job below only runs upstream, so every scheduled run here was skipped. See docs/fork/DECISIONS.md, 2026-12-28.
 on:
-  schedule:
-    # Daily at 03:43 UTC. Off the hour to avoid the top-of-hour Actions rush.
-    - cron: '43 3 * * *'
-  issue_comment:
-    types:
-      - created
   workflow_dispatch:
-
-# The action only comments, closes, and removes a label.
 permissions:
   issues: write
 
